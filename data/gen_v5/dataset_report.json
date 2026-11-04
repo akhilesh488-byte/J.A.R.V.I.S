@@ -1,0 +1,97 @@
+{
+  "total_examples": 4953,
+  "train_examples": 4704,
+  "val_examples": 249,
+  "no_tool_examples": 2467,
+  "no_tool_percentage": 49.81,
+  "duplicates_removed": 419,
+  "leakage_check_passed": true,
+  "release_safe": true,
+  "categories": {
+    "open_app": 82,
+    "add_todo": 82,
+    "list_todos": 100,
+    "complete_todo": 72,
+    "set_timer": 146,
+    "set_alarm_at": 135,
+    "list_recent_emails": 125,
+    "create_email_draft": 77,
+    "list_upcoming_events": 80,
+    "create_event": 194,
+    "list_recent_files": 117,
+    "remember_note": 67,
+    "media": 63,
+    "browser": 236,
+    "close_app": 57,
+    "window": 62,
+    "whatsapp": 550,
+    "research": 66,
+    "project": 67,
+    "open_fail": 15,
+    "unsupported": 802,
+    "near_miss": 281,
+    "persona": 103,
+    "chat": 278,
+    "clarify": 674,
+    "followup": 320,
+    "error": 10,
+    "unintelligible": 92
+  },
+  "tool_calls": {
+    "open_app": 109,
+    "add_todo": 125,
+    "list_todos": 100,
+    "complete_todo": 89,
+    "set_timer": 248,
+    "set_alarm_at": 248,
+    "list_recent_emails": 125,
+    "create_email_draft": 160,
+    "list_upcoming_events": 80,
+    "create_event": 245,
+    "list_recent_files": 117,
+    "remember_note": 73,
+    "play_pause_media": 65,
+    "manage_browser": 270,
+    "close_current_app": 57,
+    "get_window_status": 62,
+    "send_whatsapp_message": 149,
+    "delegate_to_researcher": 69,
+    "execute_full_project_pipeline": 95
+  },
+  "spoken_families": {
+    "whatsapp": 401,
+    "unsupported": 802,
+    "near_miss": 281,
+    "persona": 103,
+    "chat": 278,
+    "clarify": 342,
+    "followup": 168,
+    "unintelligible": 92
+  },
+  "token_lengths": {
+    "user_message_tokens": {
+      "min": 2,
+      "max": 60,
+      "mean": 13.16,
+      "median": 11
+    },
+    "assistant_message_tokens": {
+      "min": 2,
+      "max": 37,
+      "mean": 9.91,
+      "median": 9
+    },
+    "total_dialog_tokens": {
+      "min": 517,
+      "max": 592,
+      "mean": 536.86,
+      "median": 535
+    }
+  },
+  "llm_usage": {
+    "api_key_present": false,
+    "provider": null,
+    "tokens_used": 0,
+    "status": "No cloud model key found in .env; fell back to rule-based template generation"
+  }
+}

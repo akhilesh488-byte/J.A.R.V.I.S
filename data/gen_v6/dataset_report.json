@@ -1,0 +1,97 @@
+{
+  "total_examples": 10489,
+  "train_examples": 9965,
+  "val_examples": 524,
+  "no_tool_examples": 5132,
+  "no_tool_percentage": 48.93,
+  "duplicates_removed": 837,
+  "leakage_check_passed": true,
+  "release_safe": true,
+  "categories": {
+    "open_app": 160,
+    "add_todo": 160,
+    "list_todos": 237,
+    "complete_todo": 150,
+    "set_timer": 326,
+    "set_alarm_at": 313,
+    "list_recent_emails": 304,
+    "create_email_draft": 155,
+    "list_upcoming_events": 186,
+    "create_event": 427,
+    "list_recent_files": 307,
+    "remember_note": 145,
+    "media": 133,
+    "browser": 566,
+    "close_app": 132,
+    "window": 129,
+    "whatsapp": 1090,
+    "research": 144,
+    "project": 144,
+    "open_fail": 15,
+    "unsupported": 1674,
+    "near_miss": 684,
+    "persona": 339,
+    "chat": 508,
+    "clarify": 1251,
+    "followup": 640,
+    "error": 10,
+    "unintelligible": 160
+  },
+  "tool_calls": {
+    "open_app": 243,
+    "add_todo": 224,
+    "list_todos": 237,
+    "complete_todo": 279,
+    "set_timer": 494,
+    "set_alarm_at": 476,
+    "list_recent_emails": 304,
+    "create_email_draft": 291,
+    "list_upcoming_events": 186,
+    "create_event": 504,
+    "list_recent_files": 307,
+    "remember_note": 151,
+    "play_pause_media": 135,
+    "manage_browser": 628,
+    "close_current_app": 132,
+    "get_window_status": 129,
+    "send_whatsapp_message": 297,
+    "delegate_to_researcher": 147,
+    "execute_full_project_pipeline": 193
+  },
+  "spoken_families": {
+    "whatsapp": 793,
+    "unsupported": 1674,
+    "near_miss": 684,
+    "persona": 339,
+    "chat": 508,
+    "clarify": 626,
+    "followup": 348,
+    "unintelligible": 160
+  },
+  "token_lengths": {
+    "user_message_tokens": {
+      "min": 2,
+      "max": 60,
+      "mean": 14.6,
+      "median": 13
+    },
+    "assistant_message_tokens": {
+      "min": 2,
+      "max": 37,
+      "mean": 10.03,
+      "median": 10
+    },
+    "total_dialog_tokens": {
+      "min": 517,
+      "max": 592,
+      "mean": 538.01,
+      "median": 537
+    }
+  },
+  "llm_usage": {
+    "api_key_present": false,
+    "provider": null,
+    "tokens_used": 0,
+    "status": "Pure deterministic Python generation with rich templates and heavy STT noise"
+  }
+}
