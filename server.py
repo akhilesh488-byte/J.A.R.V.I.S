@@ -251,6 +251,41 @@ def _get_telemetry() -> dict:
 _voice_lock = threading.Lock()
 _speak_lock = threading.Lock()
 _web_voice_synth = None
+_web_eye_lock = threading.Lock()
+_web_eye_ctrl = None
+
+
+def _trigger_web_eye_thinking() -> None:
+    """Trigger Arduino eyes on web commands when voice subprocess isn't running."""
+    global _web_eye_ctrl
+    with _proc_lock:
+        if _proc is not None and _proc.poll() is None:
+            return
+    try:
+        from core.eye_controller import EyeSerialController
+
+        with _web_eye_lock:
+            if _web_eye_ctrl is None:
+                _web_eye_ctrl = EyeSerialController()
+                _web_eye_ctrl.connect_and_activate()
+            elif _web_eye_ctrl.is_connected:
+                _web_eye_ctrl.send_thinking()
+            else:
+                _web_eye_ctrl.connect_and_activate()
+    except Exception:
+        pass
+
+
+def _release_web_eye_ctrl() -> None:
+    """Release COM port from server.py before starting voice loop subprocess."""
+    global _web_eye_ctrl
+    with _web_eye_lock:
+        if _web_eye_ctrl is not None:
+            try:
+                _web_eye_ctrl.shutdown()
+            except Exception:
+                pass
+            _web_eye_ctrl = None
 
 
 def _get_web_voice_synth():
@@ -557,6 +592,7 @@ def start_jarvis():
             return jsonify({"ok": False, "msg": f"main.py not found: {JARVIS_SCRIPT}"})
         try:
             _release_web_voice_vram()
+            _release_web_eye_ctrl()
             env = {
                 **os.environ,
                 "PYTHONUNBUFFERED": "1",
@@ -623,6 +659,7 @@ def command():
         return jsonify({"ok": False, "msg": "Please enter a command."}), 400
 
     _safe_put({"type": "user", "text": text})
+    _trigger_web_eye_thinking()
     try:
         with _cmd_lock:
             res = _execute_web_command(text)
