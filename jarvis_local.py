@@ -577,7 +577,9 @@ def _resolve_mic_index(pa) -> int | None:
             if info.get("maxInputChannels", 0) < 1:
                 continue
             name = (info.get("name") or "").lower()
-            if "microphone" in name or "mic" in name or "headset" in name:
+            if any(skip in name for skip in ("stereo mix", "pc speaker", "loopback", "sound mapper", "primary sound capture")):
+                continue
+            if "microphone" in name or "headset" in name or re.search(r"\bmic\b", name):
                 log_status(f"Auto-selected microphone [{i}]: {info.get('name')}")
                 return i
     except Exception:
