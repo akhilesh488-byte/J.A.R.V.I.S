@@ -23,11 +23,15 @@ _service_cache = {}
 
 
 def _resolve_credentials_path() -> str:
-    if os.path.exists(config.GOOGLE_CREDENTIALS_FILE):
-        return config.GOOGLE_CREDENTIALS_FILE
-    data_creds = os.path.join(config.DATA_DIR, "credentials.json")
-    if os.path.exists(data_creds):
-        return data_creds
+    candidates = [
+        config.GOOGLE_CREDENTIALS_FILE,
+        os.path.join(config.ROOT, "gmail_cred.json"),
+        os.path.join(config.DATA_DIR, "credentials.json"),
+        os.path.join(config.DATA_DIR, "gmail_cred.json"),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return path
     return config.GOOGLE_CREDENTIALS_FILE
 
 

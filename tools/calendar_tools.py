@@ -6,7 +6,6 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 from tools.google_auth import get_service
-from tools import todo_tools
 
 LOCAL_CALENDAR_FILE = os.path.join(config.DATA_DIR, "calendar_events.json")
 
@@ -76,16 +75,9 @@ def list_upcoming_events(count: int = 5) -> str:
 def create_event(summary: str, start_time: str, end_time: str, description: str = "") -> str:
     """
     Schedule an event in Google Calendar (or local calendar_events.json if
-    OAuth credentials.json is not configured) and also add it to the To-Do list.
+    OAuth credentials are not configured).
     """
     clean_summary = (summary or "").strip() or "Scheduled Event"
-    todo_note = ""
-    if not config.BENCHMARK_MODE:
-        try:
-            todo_tools.add_todo(f"{clean_summary} ({start_time})")
-            todo_note = " and added it to your to-do list"
-        except Exception:
-            pass
 
     try:
         service = get_service("calendar", "v3")
@@ -103,7 +95,7 @@ def create_event(summary: str, start_time: str, end_time: str, description: str 
             "end": end_obj,
         }
         service.events().insert(calendarId="primary", body=event_body).execute()
-        return f"Scheduled '{clean_summary}' starting {start_time} on Google Calendar{todo_note}."
+        return f"Scheduled '{clean_summary}' starting {start_time} on Google Calendar."
     except Exception as e:
         if "credentials.json" in str(e).lower() or isinstance(e, FileNotFoundError):
             events = _load_local_events()
@@ -115,5 +107,5 @@ def create_event(summary: str, start_time: str, end_time: str, description: str 
                 "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
             })
             _save_local_events(events)
-            return f"Scheduled '{clean_summary}' starting {start_time}{todo_note}."
+            return f"Scheduled '{clean_summary}' starting {start_time}."
         return f"I couldn't schedule that event: {e}"
