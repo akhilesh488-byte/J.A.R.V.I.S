@@ -23,12 +23,12 @@ Servo servo6;     // pin 6 (neck)
 /* ---------- SMOOTH MOTION STATE ---------- */
 
 const unsigned long stepDelay = 20;     // ms per 1-degree tick
-const unsigned long thinkHoldMs = 400;  // ms to hold each side during 'T'
+const unsigned long bootHoldMs = 1000;    // ms to pause at left/right extremes during 'A'
 const unsigned long blinkOpenWaitMs = 3000;   // ms to stay open between blinks
 const unsigned long blinkCloseHoldMs = 1000;  // ms to stay closed during blink
 
 unsigned long lastMove = 0;
-unsigned long thinkHoldStart = 0;
+unsigned long bootHoldStart = 0;
 unsigned long blinkTimerStart = 0;
 
 int eyePos = eyeCenter;
@@ -40,13 +40,11 @@ enum EyeAnimState {
   STATE_IDLE = 0,
   STATE_ACT_OPEN,
   STATE_ACT_LEFT,
+  STATE_ACT_HOLD_L,
   STATE_ACT_RIGHT,
+  STATE_ACT_HOLD_R,
   STATE_ACT_CENTER,
-  STATE_THINK_LEFT,
-  STATE_THINK_HOLD_L,
-  STATE_THINK_RIGHT,
-  STATE_THINK_HOLD_R,
-  STATE_THINK_CENTER
+  STATE_THINK_LOCK
 };
 
 EyeAnimState animState = STATE_IDLE;
@@ -75,7 +73,7 @@ void handleSerialLine(const char* line) {
     return;
   }
 
-  // Single-character eye state command ('C', 'A', 'T', 'R')
+  // Single-character eye state command ('C', 'A', 'T', 'S', 'R')
   if (line[1] == '\0' || line[1] == ' ' || line[1] == '\t') {
     char cmd = line[0];
     if (cmd >= 'a' && cmd <= 'z') {
@@ -88,14 +86,14 @@ void handleSerialLine(const char* line) {
       targetEye = eyeCenter;
       Serial.println(F("[UNO] CMD: C (Close)"));
       return;
-    } else if (cmd == 'R') {
+    } else if (cmd == 'S' || cmd == 'R') {
       isAwake = true;
       animState = STATE_IDLE;
       targetLid = lidOpen;
       targetEye = eyeCenter;
       blinkStage = BLINK_WAIT_OPEN;
       blinkTimerStart = millis();
-      Serial.println(F("[UNO] CMD: R (Ready)"));
+      Serial.println(F("[UNO] CMD: S (Speak/Center)"));
       return;
     } else if (cmd == 'A') {
       isAwake = true;
@@ -107,11 +105,11 @@ void handleSerialLine(const char* line) {
       return;
     } else if (cmd == 'T') {
       isAwake = true;
-      animState = STATE_THINK_LEFT;
+      animState = STATE_THINK_LOCK;
       targetLid = lidOpen;
       targetEye = eyeLeft;
       blinkStage = BLINK_WAIT_OPEN;
-      Serial.println(F("[UNO] CMD: T (Thinking)"));
+      Serial.println(F("[UNO] CMD: T (Thinking Lock)"));
       return;
     }
   }
@@ -168,6 +166,13 @@ void updateStateTransitions() {
 
     case STATE_ACT_LEFT:
       if (eyePos == eyeLeft) {
+        bootHoldStart = now;
+        animState = STATE_ACT_HOLD_L;
+      }
+      break;
+
+    case STATE_ACT_HOLD_L:
+      if (now - bootHoldStart >= bootHoldMs) {
         animState = STATE_ACT_RIGHT;
         targetEye = eyeRight;
       }
@@ -175,6 +180,13 @@ void updateStateTransitions() {
 
     case STATE_ACT_RIGHT:
       if (eyePos == eyeRight) {
+        bootHoldStart = now;
+        animState = STATE_ACT_HOLD_R;
+      }
+      break;
+
+    case STATE_ACT_HOLD_R:
+      if (now - bootHoldStart >= bootHoldMs) {
         animState = STATE_ACT_CENTER;
         targetEye = eyeCenter;
       }
@@ -188,40 +200,8 @@ void updateStateTransitions() {
       }
       break;
 
-    case STATE_THINK_LEFT:
-      if (eyePos == eyeLeft) {
-        thinkHoldStart = now;
-        animState = STATE_THINK_HOLD_L;
-      }
-      break;
-
-    case STATE_THINK_HOLD_L:
-      if (now - thinkHoldStart >= thinkHoldMs) {
-        animState = STATE_THINK_RIGHT;
-        targetEye = eyeRight;
-      }
-      break;
-
-    case STATE_THINK_RIGHT:
-      if (eyePos == eyeRight) {
-        thinkHoldStart = now;
-        animState = STATE_THINK_HOLD_R;
-      }
-      break;
-
-    case STATE_THINK_HOLD_R:
-      if (now - thinkHoldStart >= thinkHoldMs) {
-        animState = STATE_THINK_CENTER;
-        targetEye = eyeCenter;
-      }
-      break;
-
-    case STATE_THINK_CENTER:
-      if (eyePos == eyeCenter) {
-        animState = STATE_IDLE;
-        blinkStage = BLINK_WAIT_OPEN;
-        blinkTimerStart = now;
-      }
+    case STATE_THINK_LOCK:
+      // Hold gaze at eyeLeft (70) indefinitely until 'S' (Speaking) arrives
       break;
 
     case STATE_IDLE:

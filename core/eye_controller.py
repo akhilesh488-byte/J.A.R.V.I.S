@@ -2,8 +2,9 @@
 Non-blocking Arduino UNO serial controller for the J.A.R.V.I.S. animatronic eyes.
 
 Protocol (115200 baud, newline-terminated):
-  - b'A\\n' : Activation / Boot Scan (open lids 40->90, look 90->70->110->90)
-  - b'T\\n' : Thinking gesture (glance left 90->70, hold 500ms, return 70->90)
+  - b'A\\n' : Activation / Boot Scan (open lids 40->90, scan 90->70[1s]->110[1s]->90)
+  - b'T\\n' : Thinking lock (pan left 90->70 and hold until 'S' arrives)
+  - b'S\\n' : Speaking / Ready (smoothly return 70->90 and hold steady)
   - b'R\\n' : Ready / Idle (steady at 90, 90)
   - b'C\\n' : Closed / Sleep (close lids 90->40, center eyes 90)
 
@@ -115,6 +116,11 @@ class EyeSerialController:
     def send_thinking(self) -> None:
         threading.Thread(
             target=self._write_bytes, args=(b"T\n",), daemon=True, name="ArduinoEyeThink"
+        ).start()
+
+    def send_speaking(self) -> None:
+        threading.Thread(
+            target=self._write_bytes, args=(b"S\n",), daemon=True, name="ArduinoEyeSpeak"
         ).start()
 
     def send_ready(self) -> None:

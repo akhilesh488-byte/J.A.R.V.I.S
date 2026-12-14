@@ -291,6 +291,20 @@ def _trigger_web_eye_thinking() -> None:
         pass
 
 
+def _trigger_web_eye_speaking() -> None:
+    """Return Arduino eyes to center ('S') when web reply playback/output starts."""
+    global _web_eye_ctrl
+    with _proc_lock:
+        if _proc is not None and _proc.poll() is None:
+            return
+    try:
+        with _web_eye_lock:
+            if _web_eye_ctrl is not None and _web_eye_ctrl.is_connected:
+                _web_eye_ctrl.send_speaking()
+    except Exception:
+        pass
+
+
 def _release_web_eye_ctrl() -> None:
     """Release COM port from server.py before starting voice loop subprocess."""
     global _web_eye_ctrl
@@ -313,6 +327,7 @@ def _get_web_voice_synth():
             import jarvis_local
 
             _web_voice_synth = jarvis_local.voice_synth
+            _web_voice_synth.on_playback_start = _trigger_web_eye_speaking
         return _web_voice_synth
 
 
@@ -688,6 +703,8 @@ def command():
         _safe_put({"type": "jarvis", "text": reply})
         if speak_reply and reply:
             _speak_async(reply)
+        else:
+            _trigger_web_eye_speaking()
         return jsonify({"ok": True, **res})
     except Exception as e:
         err = f"Command execution failed: {e}"

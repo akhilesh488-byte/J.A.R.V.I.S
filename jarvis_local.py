@@ -279,6 +279,8 @@ class VoiceSynthesizer:
         self._playback_queue = queue.Queue()
         self._worker_thread = None
         self.last_spoken = ""
+        self.on_playback_start = None
+        self._playback_notified = False
         self._ensure_playback_worker()
         self._init_xtts()
 
@@ -426,8 +428,17 @@ class VoiceSynthesizer:
                         pass
                 self._playback_queue.task_done()
 
+    def _notify_playback_start(self) -> None:
+        if not self._playback_notified and callable(self.on_playback_start):
+            self._playback_notified = True
+            try:
+                self.on_playback_start()
+            except Exception:
+                pass
+
     def _speak_system_fallback(self, text: str) -> None:
         """Fallback to Windows SAPI5 via PowerShell."""
+        self._notify_playback_start()
         try:
             escaped_text = text.replace("'", "''").replace('"', '`"')
             ps_cmd = (
@@ -448,6 +459,7 @@ class VoiceSynthesizer:
 
     def _play_audio_file(self, wav_path: str) -> None:
         """Plays WAV output synchronously using native winsound (instant) or fallback."""
+        self._notify_playback_start()
         try:
             if sys.platform == "win32":
                 import winsound
@@ -471,6 +483,7 @@ class VoiceSynthesizer:
 
         with self._lock:
             self.last_spoken = clean_prompt
+            self._playback_notified = False
             display_dialogue("JARVIS", clean_prompt)
 
             # 1. Whole-prompt instant cache check (0ms latency, zero hallucination)
@@ -536,6 +549,7 @@ from core.face_security import FaceSecurityManager
 from core.object_memory import handle_object_memory_command
 
 eye_controller = EyeSerialController()
+voice_synth.on_playback_start = eye_controller.send_speaking
 face_security = FaceSecurityManager(speak_fn=speak, start_camera=False)
 
 
