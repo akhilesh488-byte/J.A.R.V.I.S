@@ -70,11 +70,16 @@ def _resolve_phone(recipient: str) -> Optional[str]:
     key = raw.lower()
     matched = contacts.get(key)
 
-    # Fuzzy match for minor Faster-Whisper transcription typos
+    # Fuzzy match (also handle Whisper splitting names with spaces, e.g. 'malika arjun' -> 'mallikarjun')
     if not matched and contacts:
-        close = difflib.get_close_matches(key, list(contacts.keys()), n=1, cutoff=0.75)
+        close = difflib.get_close_matches(key, list(contacts.keys()), n=1, cutoff=0.72)
         if close:
             matched = contacts[close[0]]
+        else:
+            no_space_map = {k.replace(" ", ""): v for k, v in contacts.items()}
+            close_ns = difflib.get_close_matches(key.replace(" ", ""), list(no_space_map.keys()), n=1, cutoff=0.72)
+            if close_ns:
+                matched = no_space_map[close_ns[0]]
 
     candidate = matched if matched else raw
     digits = re.sub(r"\D", "", candidate)

@@ -824,11 +824,18 @@ class JarvisPersonalityRouter:
                 log_status(f"Querying Ollama model ({ollama_client.model})...")
                 res = ollama_client.ask(command, dispatch_table=build_dispatch_table(speak_fn=speak))
                 reply = (res.get("reply") or "").strip()
-                if reply and not res.get("error"):
+                err = (res.get("error") or "").strip()
+                if "User confirmation required" in err:
+                    confirm_prompt = err.split("Error: User confirmation required before sending WhatsApp messages.", 1)[-1].strip()
+                    confirm_prompt = confirm_prompt or "Please confirm before I send that WhatsApp message, sir."
+                    display_dialogue("JARVIS (Ollama)", confirm_prompt)
+                    speak(confirm_prompt)
+                    return True
+                if reply and (not err or not any(k in err.lower() for k in ("connection", "urlopen", "http error", "timed out", "not reachable"))):
                     display_dialogue("JARVIS (Ollama)", reply)
                     speak(reply)
                     return True
-                err = res.get("error") or "empty response"
+                err = err or "empty response"
                 log_status(f"Ollama returned error: {err}")
                 speak("I'm having trouble reaching my local brain right now, sir.")
                 return False

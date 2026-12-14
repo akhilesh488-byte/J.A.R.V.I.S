@@ -495,6 +495,7 @@ class OllamaManagerClient:
                                     tool_output = str(dispatch[tool_called](**tool_args))
                                 else:
                                     tool_output = f"Executed {tool_called}"
+                            error_msg = None
                     elif tool_called == "open_app":
                         # open_app returns real error string for unknown apps
                         app_name = tool_args.get("app_name", "")
@@ -526,6 +527,7 @@ class OllamaManagerClient:
                                 tool_output = str(getattr(system_tools, tool_called)(**tool_args))
                             else:
                                 tool_output = f"Executed {tool_called}"
+                        error_msg = None
                 except Exception as ex:
                     tool_output = f"ERROR: Error executing tool {tool_called}: {ex}"
 
