@@ -556,6 +556,35 @@ face_security = FaceSecurityManager(speak_fn=speak, start_camera=False)
 # ---------------------------------------------------------------------------
 # 3. HIGH-ACCURACY SPEECH RECOGNITION (Faster-Whisper base.en int8)
 # ---------------------------------------------------------------------------
+def _resolve_mic_index(pa) -> int | None:
+    """
+    Use JARVIS_MIC_INDEX if set; otherwise avoid Windows 'Stereo Mix' / speaker
+    loopback defaults and pick the first real Microphone input device.
+    """
+    env_mic = os.environ.get("JARVIS_MIC_INDEX", "").strip()
+    if env_mic.lstrip("-").isdigit():
+        return int(env_mic)
+    try:
+        default_info = pa.get_default_input_device_info()
+        default_name = (default_info.get("name") or "").lower()
+        if all(bad not in default_name for bad in ("stereo mix", "pc speaker", "loopback")):
+            return int(default_info["index"])
+    except Exception:
+        pass
+    try:
+        for i in range(pa.get_device_count()):
+            info = pa.get_device_info_by_index(i)
+            if info.get("maxInputChannels", 0) < 1:
+                continue
+            name = (info.get("name") or "").lower()
+            if "microphone" in name or "mic" in name or "headset" in name:
+                log_status(f"Auto-selected microphone [{i}]: {info.get('name')}")
+                return i
+    except Exception:
+        pass
+    return None
+
+
 class SpeechRecognizer:
     def __init__(self):
         self._model = None
@@ -584,14 +613,18 @@ class SpeechRecognizer:
 
         chunk_size = 1024
         p = pyaudio.PyAudio()
+        mic_idx = _resolve_mic_index(p)
         try:
-            stream = p.open(
+            open_kwargs = dict(
                 format=pyaudio.paInt16,
                 channels=1,
                 rate=sample_rate,
                 input=True,
                 frames_per_buffer=chunk_size,
             )
+            if mic_idx is not None:
+                open_kwargs["input_device_index"] = mic_idx
+            stream = p.open(**open_kwargs)
         except Exception as e:
             p.terminate()
             raise RuntimeError(f"Could not open microphone: {e}")
@@ -1202,11 +1235,7 @@ class DualActivationManager:
 
             chunk_size = 1280
             p = pyaudio.PyAudio()
-
-            mic_idx = None
-            env_mic = os.environ.get("JARVIS_MIC_INDEX", "").strip()
-            if env_mic.lstrip("-").isdigit():
-                mic_idx = int(env_mic)
+            mic_idx = _resolve_mic_index(p)
 
             stream = p.open(
                 format=pyaudio.paInt16,

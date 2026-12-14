@@ -191,6 +191,9 @@
     .cmd-send{padding:.65rem 1.35rem;border-radius:1.5rem;border:none;background:var(--accent);color:#fff;font-weight:600;font-size:.85rem;cursor:pointer;transition:background .2s,opacity .2s}
     .cmd-send:hover:not(:disabled){background:var(--accent2)}
     .cmd-send:disabled{opacity:.45;cursor:not-allowed}
+    .cmd-mic{width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#fff;font-size:1.05rem;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .2s,transform .15s,border-color .2s}
+    .cmd-mic:hover{background:rgba(91,143,168,.3);border-color:var(--accent);transform:translateY(-1px)}
+    .cmd-mic.listening{background:var(--red);border-color:#f0a0a0;animation:dotP 1s ease-in-out infinite}
 
     /* MESSAGES */
     .msg{display:flex;align-items:flex-start;gap:.5rem;padding:.48rem .75rem;border-radius:.65rem;animation:mIn .18s ease both;flex-shrink:0}
@@ -433,7 +436,8 @@
           <button type="button" class="cmd-chip" onclick="sendQuick('Open notepad')">Open notepad</button>
         </div>
         <form class="cmd-form" onsubmit="sendCommand(event)">
-          <input type="text" class="cmd-input" id="cmdInput" placeholder="Type a command for J.A.R.V.I.S. (e.g. 'system status', 'add buy milk to my todo list')…" autocomplete="off"/>
+          <input type="text" class="cmd-input" id="cmdInput" placeholder="Type or click 🎤 to speak a command (e.g. 'system status', 'introduce yourself')…" autocomplete="off"/>
+          <button type="button" class="cmd-mic" id="micBtn" onclick="toggleWebMic()" title="Speak command via browser microphone" aria-label="Speak command">🎤</button>
           <button type="submit" class="cmd-send" id="cmdSendBtn">Send</button>
         </form>
       </div>
@@ -823,6 +827,61 @@ async function sendCommand(ev){
 function sendQuick(text){
   cmdInput.value=text;
   sendCommand();
+}
+
+/* ── Browser Microphone Button (Web Speech API) ── */
+let webRec=null, webRecActive=false;
+function setMicUI(active){
+  webRecActive=active;
+  const btn=document.getElementById('micBtn');
+  if(!btn) return;
+  if(active){
+    btn.classList.add('listening');
+    btn.title='Listening… click to stop';
+  }else{
+    btn.classList.remove('listening');
+    btn.title='Speak command via browser microphone';
+  }
+}
+function toggleWebMic(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){
+    addMsg({type:'error',text:'Browser SpeechRecognition not supported here — use Chrome/Edge or click ▶ Start Voice Loop.'});
+    return;
+  }
+  if(webRecActive&&webRec){
+    webRec.stop();
+    return;
+  }
+  webRec=new SR();
+  webRec.lang='en-US';
+  webRec.interimResults=true;
+  webRec.maxAlternatives=1;
+  let finalText='';
+  webRec.onstart=()=>{setMicUI(true);cmdInput.placeholder='Listening… speak now';};
+  webRec.onresult=e=>{
+    let interim='';
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const t=e.results[i][0].transcript;
+      if(e.results[i].isFinal) finalText+=t+' ';
+      else interim+=t;
+    }
+    cmdInput.value=(finalText+interim).trim();
+  };
+  webRec.onerror=e=>{
+    setMicUI(false);
+    cmdInput.placeholder="Type or click 🎤 to speak a command (e.g. 'system status', 'introduce yourself')…";
+    if(e.error!=='aborted'&&e.error!=='no-speech'){
+      addMsg({type:'error',text:'Mic error: '+e.error});
+    }
+  };
+  webRec.onend=()=>{
+    setMicUI(false);
+    cmdInput.placeholder="Type or click 🎤 to speak a command (e.g. 'system status', 'introduce yourself')…";
+    const spoken=cmdInput.value.trim();
+    if(spoken) sendCommand();
+  };
+  webRec.start();
 }
 
 /* ── Security Mode & Object Memory Panels ── */
