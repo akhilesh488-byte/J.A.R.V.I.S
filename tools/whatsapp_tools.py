@@ -14,6 +14,42 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
 
 CONTACTS_FILE = os.path.join(config.DATA_DIR, "contacts.json")
+PENDING_WHATSAPP_FILE = os.path.join(config.DATA_DIR, "pending_whatsapp.json")
+
+
+def save_pending_whatsapp(recipient: str, message: str) -> None:
+    if config.BENCHMARK_MODE:
+        return
+    os.makedirs(config.DATA_DIR, exist_ok=True)
+    payload = {"recipient": recipient, "message": message, "created_at": time.time()}
+    tmp = f"{PENDING_WHATSAPP_FILE}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+    os.replace(tmp, PENDING_WHATSAPP_FILE)
+
+
+def load_pending_whatsapp(max_age_sec: float = 300.0) -> Optional[dict]:
+    if config.BENCHMARK_MODE or not os.path.exists(PENDING_WHATSAPP_FILE):
+        return None
+    try:
+        with open(PENDING_WHATSAPP_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return None
+        if time.time() - float(data.get("created_at", 0)) > max_age_sec:
+            clear_pending_whatsapp()
+            return None
+        return data
+    except Exception:
+        return None
+
+
+def clear_pending_whatsapp() -> None:
+    try:
+        if os.path.exists(PENDING_WHATSAPP_FILE):
+            os.remove(PENDING_WHATSAPP_FILE)
+    except Exception:
+        pass
 
 
 def _load_contacts() -> dict:

@@ -478,12 +478,22 @@ class OllamaManagerClient:
                         if not gate_passed:
                             target = tool_args.get("contact") or tool_args.get("recipient") or "the recipient"
                             msg = tool_args.get("message") or ""
+                            try:
+                                from tools.whatsapp_tools import save_pending_whatsapp
+                                save_pending_whatsapp(target, msg)
+                            except Exception:
+                                pass
                             tool_output = (
                                 f"Error: User confirmation required before sending WhatsApp messages. "
                                 f"Shall I send '{msg}' to {target}? Please say yes or click Confirm."
                             )
                             error_msg = tool_output
                         else:
+                            try:
+                                from tools.whatsapp_tools import clear_pending_whatsapp
+                                clear_pending_whatsapp()
+                            except Exception:
+                                pass
                             if dispatch_table is not None and tool_called in dispatch_table:
                                 tool_output = str(dispatch_table[tool_called](**tool_args))
                             elif force_mock:

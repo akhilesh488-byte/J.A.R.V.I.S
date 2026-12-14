@@ -590,6 +590,33 @@ def _execute_web_command(command: str) -> dict:
     if not raw:
         return {"reply": "Command unrecognized, sir. Standing by.", "tool_called": None, "provider": "local", "latency_ms": 0.0}
 
+    # Handle pending WhatsApp confirmation across both Voice Loop and Web Console
+    from tools import whatsapp_tools
+    from models.ollama_manager_client import is_clear_yes
+    pending = whatsapp_tools.load_pending_whatsapp()
+    if pending:
+        low = raw.lower().rstrip(".!?,;:")
+        if is_clear_yes(raw):
+            whatsapp_tools.clear_pending_whatsapp()
+            reply = whatsapp_tools.send_whatsapp_message(
+                message=pending.get("message", ""),
+                recipient=pending.get("recipient", ""),
+            )
+            return {
+                "reply": reply,
+                "tool_called": "send_whatsapp_message",
+                "provider": "local",
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+            }
+        if low in ("no", "cancel", "stop", "don't send", "do not send", "nevermind", "never mind"):
+            whatsapp_tools.clear_pending_whatsapp()
+            return {
+                "reply": "WhatsApp message cancelled, sir.",
+                "tool_called": None,
+                "provider": "local",
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+            }
+
     client = _get_web_ollama_client()
     if client.is_available():
         from tools.tool_registry import build_dispatch_table

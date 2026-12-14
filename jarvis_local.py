@@ -812,6 +812,31 @@ class JarvisPersonalityRouter:
         log_status(f'Routing command: "{text}"')
         display_dialogue("YOU", command.strip())
 
+        # Handle pending WhatsApp confirmation via voice ("yes" / "no" / "cancel")
+        try:
+            from tools import whatsapp_tools
+            from models.ollama_manager_client import is_clear_yes
+            pending = whatsapp_tools.load_pending_whatsapp()
+            if pending:
+                low = text.rstrip(".!?,;:")
+                if is_clear_yes(command):
+                    whatsapp_tools.clear_pending_whatsapp()
+                    reply = whatsapp_tools.send_whatsapp_message(
+                        message=pending.get("message", ""),
+                        recipient=pending.get("recipient", ""),
+                    )
+                    display_dialogue("JARVIS (Ollama)", reply)
+                    speak(reply)
+                    return True
+                if low in ("no", "cancel", "stop", "don't send", "do not send", "nevermind", "never mind"):
+                    whatsapp_tools.clear_pending_whatsapp()
+                    reply = "WhatsApp message cancelled, sir."
+                    display_dialogue("JARVIS (Ollama)", reply)
+                    speak(reply)
+                    return True
+        except Exception:
+            pass
+
         # -------------------------------------------------------------------
         # UNIFIED OLLAMA CENTRAL BRAIN (ALL TOOLS REGISTERED IN SCHEMA)
         # -------------------------------------------------------------------
