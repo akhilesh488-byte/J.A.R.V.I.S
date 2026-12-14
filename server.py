@@ -208,7 +208,28 @@ def _ensure_ollama_running_and_warm() -> None:
     ).rstrip("/")
     model = os.environ.get("LOCAL_LLM_MODEL") or os.environ.get("OLLAMA_MODEL", "jarvis-3b")
 
-    online, _ = _check_ollama()
+    online, models = _check_ollama()
+    has_model = any(m == model or m.startswith(f"{model}:") for m in models)
+    if online and not has_model and os.path.isdir(r"D:\OllamaModels"):
+        print(f"[STARTUP] Ollama online without {model}; restarting with OLLAMA_MODELS=D:\\OllamaModels...", flush=True)
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/IM", "ollama.exe"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            subprocess.run(
+                ["taskkill", "/F", "/IM", "ollama app.exe"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            time.sleep(0.8)
+            online = False
+        except Exception:
+            pass
+
     if not online:
         ollama_bin = _find_ollama_bin()
         if ollama_bin:

@@ -597,6 +597,15 @@ class SpeechRecognizer:
             with self._lock:
                 if self._model is None:
                     import torch
+                    torch_lib = os.path.join(os.path.dirname(torch.__file__), "lib")
+                    if os.path.isdir(torch_lib):
+                        try:
+                            os.add_dll_directory(torch_lib)
+                        except Exception:
+                            pass
+                        if torch_lib not in os.environ.get("PATH", ""):
+                            os.environ["PATH"] = torch_lib + os.pathsep + os.environ.get("PATH", "")
+
                     from faster_whisper import WhisperModel
 
                     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -667,6 +676,19 @@ class SpeechRecognizer:
             log_status(f'Transcribed: "{transcript}"')
             return transcript
         except Exception as e:
+            if "cublas" in str(e).lower() or "cuda" in str(e).lower():
+                try:
+                    log_status(f"CUDA transcription hitch ({e}); retrying on CPU...")
+                    from faster_whisper import WhisperModel
+                    with self._lock:
+                        self._model = WhisperModel("base.en", device="cpu", compute_type="int8")
+                    segments, _ = self._model.transcribe(wav_path, beam_size=5, language="en")
+                    transcript = " ".join(seg.text for seg in segments).strip()
+                    log_status(f'Transcribed (CPU): "{transcript}"')
+                    return transcript
+                except Exception as e2:
+                    log_status(f"Transcription error (CPU fallback): {e2}")
+                    return ""
             log_status(f"Transcription error: {e}")
             return ""
         finally:
@@ -1303,6 +1325,7 @@ class DualActivationManager:
 
                     self.trigger_activation("Hey Jarvis (Wake Word)")
 
+                    time.sleep(0.5)
                     oww.reset()
                     try:
                         if stream.is_stopped():
@@ -1370,7 +1393,7 @@ def main():
     # One-time application startup greeting upon launch
     startup_greeting = (
         f"{get_time_based_greeting()} "
-        "Voice systems are online. Say Hey Jarvis or press F2 whenever you wish to speak, sir."
+        "Voice systems are online. Press F2 or call my name whenever you wish to speak, sir."
     )
     display_dialogue("ACTIVATION", "System Startup")
     speak(startup_greeting)
