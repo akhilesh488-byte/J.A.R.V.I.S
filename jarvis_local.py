@@ -792,6 +792,15 @@ class JarvisPersonalityRouter:
     Hardcoded Iron Man Jarvis personality map and deterministic router.
     """
 
+    _ollama_client = None
+
+    @classmethod
+    def _get_ollama(cls):
+        if cls._ollama_client is None:
+            from models.ollama_manager_client import OllamaManagerClient
+            cls._ollama_client = OllamaManagerClient()
+        return cls._ollama_client
+
     @classmethod
     def execute(cls, command: str) -> bool:
         if not command or not command.strip():
@@ -1032,22 +1041,27 @@ class JarvisPersonalityRouter:
             return True
 
         # -------------------------------------------------------------------
-        # UNKNOWN COMMAND -> Fall back to Ollama model
+        # UNKNOWN COMMAND -> Fall back to persistent Ollama model (conversation)
         # -------------------------------------------------------------------
-        log_status(f"Unrecognized command: '{text}'. Falling back to Ollama model...")
+        log_status(f"Routing to Ollama model: '{text}'...")
         try:
-            from models.ollama_manager_client import OllamaManagerClient
-            ollama_client = OllamaManagerClient()
+            ollama_client = cls._get_ollama()
             if ollama_client.is_available():
                 log_status(f"Querying Ollama model ({ollama_client.model})...")
                 res = ollama_client.ask(command)
-                reply = res.get("reply")
+                reply = (res.get("reply") or "").strip()
                 if reply and not res.get("error"):
                     display_dialogue("JARVIS (Ollama)", reply)
                     speak(reply)
                     return True
-                else:
-                    log_status(f"Ollama returned error: {res.get('error')}")
+                err = res.get("error") or "empty response"
+                log_status(f"Ollama returned error: {err}")
+                speak("I'm having trouble reaching my local brain right now, sir.")
+                return False
+            else:
+                log_status("Ollama is not reachable on localhost:11434.")
+                speak("My local AI model is currently offline, sir.")
+                return False
         except Exception as e:
             log_status(f"Ollama fallback error: {e}")
 
@@ -1390,11 +1404,10 @@ def main():
     manager = DualActivationManager()
     manager.start_keyboard_listener()
 
-    # One-time application startup greeting upon launch
-    startup_greeting = (
-        f"{get_time_based_greeting()} "
-        "Voice systems are online. Press F2 or call my name whenever you wish to speak, sir."
-    )
+    # One-time application startup greeting upon launch (single concise sentence)
+    hour = datetime.datetime.now().hour
+    salutation = "Good morning, sir" if 5 <= hour < 12 else ("Good afternoon, sir" if 12 <= hour < 17 else "Good evening, sir")
+    startup_greeting = f"{salutation}. Voice systems are online — press F2 or call my name whenever you wish to speak."
     display_dialogue("ACTIVATION", "System Startup")
     speak(startup_greeting)
 
