@@ -550,12 +550,16 @@ class OllamaManagerClient:
                 # Regular spoken/text reply
                 final_reply = content
                 # Guard: if 3B model answered a security/surveillance command without calling the tool, sync state
+                u_low = user_input.lower()
                 if tool_called is None and not config.BENCHMARK_MODE and any(
-                    k in user_input.lower() for k in ("security mode", "surveillance", "security camera")
+                    k in u_low for k in ("security mode", "security log", "security status", "surveillance", "security camera", "unknown person")
                 ):
-                    u_low = user_input.lower()
                     sec_action = None
-                    if any(w in u_low for w in ("stop", "disable", "deactivate", "turn off", "off")):
+                    if any(w in u_low for w in ("log", "logs", "history", "alert", "alerts", "snapshot", "snapshots", "intruder")):
+                        sec_action = "logs"
+                    elif any(w in u_low for w in ("status", "check")):
+                        sec_action = "status"
+                    elif any(w in u_low for w in ("stop", "disable", "deactivate", "turn off", "off")):
                         sec_action = "disable"
                     elif any(w in u_low for w in ("start", "enable", "activate", "turn on", "on")):
                         sec_action = "enable"

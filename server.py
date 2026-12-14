@@ -601,14 +601,12 @@ def _sync_web_security_camera(active: bool) -> None:
     """Start/stop the web Security Mode camera when the voice subprocess is offline."""
     with _proc_lock:
         subproc_running = _proc is not None and _proc.poll() is None
-    if subproc_running:
-        return
     try:
         mgr = _get_web_face_sec()
-        if active:
-            mgr.start()
-        else:
+        if not active:
             mgr.stop()
+        elif not subproc_running:
+            mgr.start()
     except Exception as e:
         print(f"[SECURITY-CAM] Sync warning: {e}", flush=True)
 

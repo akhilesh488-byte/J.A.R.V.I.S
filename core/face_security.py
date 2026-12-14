@@ -67,9 +67,11 @@ class FaceSecurityManager:
         self,
         speak_fn: Optional[Callable[[str], None]] = None,
         start_camera: bool = True,
+        auto_stop_when_security_off: bool = False,
     ) -> None:
         self.speak_fn = speak_fn
         self.running = False
+        self.auto_stop_when_security_off = auto_stop_when_security_off
         self._lock = threading.Lock()
         self._file_lock = threading.Lock()
 
@@ -185,6 +187,11 @@ class FaceSecurityManager:
 
     def stop(self) -> None:
         self.running = False
+        if self._thread is not None and threading.current_thread() is not self._thread:
+            try:
+                self._thread.join(timeout=1.0)
+            except Exception:
+                pass
         if self.cap is not None:
             try:
                 self.cap.release()
@@ -431,7 +438,13 @@ class FaceSecurityManager:
             if not recognizer_ready:
                 names = [_UNKNOWN_LABEL] * len(faces)
             else:
-                names = [self._identify_crop(frame[y: y + h, x: x + w]) for (x, y, w, h) in faces]
+                fh, fw = frame.shape[:2]
+                names = []
+                for (x, y, w, h) in faces:
+                    pw, ph = int(0.25 * w), int(0.25 * h)
+                    x0, y0 = max(0, x - pw), max(0, y - ph)
+                    x1, y1 = min(fw, x + w + pw), min(fh, y + h + ph)
+                    names.append(self._identify_crop(frame[y0:y1, x0:x1]))
 
             owner_lower = (config.AUTHORIZED_OWNER or "").strip().lower()
             now = time.time()
@@ -520,55 +533,71 @@ class FaceSecurityManager:
     # ── camera background loop ────────────────────────────────────
 
     def _loop(self) -> None:
-        while self.running and self.cap is not None:
-            ret, frame = self.cap.read()
-            if not ret:
-                time.sleep(0.5)
-                continue
+        try:
+            while self.running and self.cap is not None:
+                if self.auto_stop_when_security_off and self._frame_no % 15 == 0:
+                    if not self.is_security_mode_active():
+                        logger.info("Security mode disabled; stopping camera loop.")
+                        self.running = False
+                        break
 
-            self._frame_no += 1
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-            faces = self._detect_faces(gray)
-            self._last_n_counts.append(len(faces))
+                ret, frame = self.cap.read()
+                if not ret:
+                    time.sleep(0.2)
+                    continue
 
-            if len(faces) > 0:
-                if not self._recog_cache or (self._frame_no % self._RECOG_EVERY_N == 0):
-                    self._trigger_recognition(frame, faces)
-            else:
-                with self._lock:
-                    self._recog_cache.clear()
-                    if self.last_owner_seen_ts == 0 or (
-                        time.time() - self.last_owner_seen_ts > config.FACE_AUTH_GRACE_SECONDS
-                    ):
-                        self._current_user = "None"
+                self._frame_no += 1
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                faces = self._detect_faces(gray)
+                self._last_n_counts.append(len(faces))
 
-            # Encode annotated frame for live Web Face Unlock / Security stream
-            try:
-                disp = frame.copy()
-                with self._lock:
-                    cached_names = list(self._recog_cache)
-                    unlocked_now = self._unlocked_ever
-                for i, (x, y, w, h) in enumerate(faces):
-                    lbl = cached_names[i] if i < len(cached_names) else "Scanning..."
-                    if lbl.strip().lower() == (config.AUTHORIZED_OWNER or "").strip().lower():
-                        color = (34, 197, 94)
-                        text_lbl = f"{lbl} (AUTHORIZED)"
-                    elif lbl == _UNKNOWN_LABEL:
-                        color = (0, 0, 255)
-                        text_lbl = "UNKNOWN"
-                    else:
-                        color = (0, 191, 255)
-                        text_lbl = lbl
-                    cv2.rectangle(disp, (x, y), (x + w, y + h), color, 2)
-                    cv2.putText(disp, text_lbl, (x, max(22, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
-                status_txt = f"UNLOCKED: {config.AUTHORIZED_OWNER}" if unlocked_now else "LOCKED: Look at camera"
-                status_col = (34, 197, 94) if unlocked_now else (0, 165, 255)
-                cv2.putText(disp, status_txt, (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, status_col, 2)
-                ok_enc, buf = cv2.imencode(".jpg", disp, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
-                if ok_enc:
+                if len(faces) > 0:
+                    if not self._recog_cache or (self._frame_no % self._RECOG_EVERY_N == 0):
+                        if (not self.auto_stop_when_security_off) or self.is_security_mode_active():
+                            self._trigger_recognition(frame, faces)
+                else:
                     with self._lock:
-                        self._latest_jpeg = buf.tobytes()
-            except Exception:
-                pass
+                        self._recog_cache.clear()
+                        if self.last_owner_seen_ts == 0 or (
+                            time.time() - self.last_owner_seen_ts > config.FACE_AUTH_GRACE_SECONDS
+                        ):
+                            self._current_user = "None"
 
-            time.sleep(0.03)
+                # Encode annotated frame for live Web Face Unlock / Security stream
+                try:
+                    disp = frame.copy()
+                    with self._lock:
+                        cached_names = list(self._recog_cache)
+                        unlocked_now = self._unlocked_ever
+                    for i, (x, y, w, h) in enumerate(faces):
+                        lbl = cached_names[i] if i < len(cached_names) else "Scanning..."
+                        if lbl.strip().lower() == (config.AUTHORIZED_OWNER or "").strip().lower():
+                            color = (34, 197, 94)
+                            text_lbl = f"{lbl} (AUTHORIZED)"
+                        elif lbl == _UNKNOWN_LABEL:
+                            color = (0, 0, 255)
+                            text_lbl = "UNKNOWN"
+                        else:
+                            color = (0, 191, 255)
+                            text_lbl = lbl
+                        cv2.rectangle(disp, (x, y), (x + w, y + h), color, 2)
+                        cv2.putText(disp, text_lbl, (x, max(22, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+                    status_txt = f"UNLOCKED: {config.AUTHORIZED_OWNER}" if unlocked_now else "LOCKED: Look at camera"
+                    status_col = (34, 197, 94) if unlocked_now else (0, 165, 255)
+                    cv2.putText(disp, status_txt, (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, status_col, 2)
+                    ok_enc, buf = cv2.imencode(".jpg", disp, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
+                    if ok_enc:
+                        with self._lock:
+                            self._latest_jpeg = buf.tobytes()
+                except Exception:
+                    pass
+
+                time.sleep(0.03)
+        finally:
+            self.running = False
+            if self.cap is not None:
+                try:
+                    self.cap.release()
+                except Exception:
+                    pass
+                self.cap = None

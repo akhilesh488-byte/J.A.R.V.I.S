@@ -150,7 +150,7 @@ SECURITY_SNAPSHOTS_DIR = os.path.join(DATA_DIR, "security_snapshots")
 FACE_AUTH_ENABLED = _bool("FACE_AUTH_ENABLED", True)
 AUTHORIZED_OWNER = os.environ.get("AUTHORIZED_OWNER", "Akhilesh")
 CAMERA_INDEX = int(os.environ.get("CAMERA_INDEX", "0"))
-FACE_DISTANCE_THRESHOLD = float(os.environ.get("FACE_DISTANCE_THRESHOLD", "0.45"))
+FACE_DISTANCE_THRESHOLD = float(os.environ.get("FACE_DISTANCE_THRESHOLD", "0.55"))
 FACE_AUTH_GRACE_SECONDS = float(os.environ.get("FACE_AUTH_GRACE_SECONDS", "15.0"))
 SECURITY_SNAPSHOT_INTERVAL_SEC = float(os.environ.get("SECURITY_SNAPSHOT_INTERVAL_SEC", "10.0"))
 

@@ -550,7 +550,7 @@ from core.object_memory import handle_object_memory_command
 
 eye_controller = EyeSerialController()
 voice_synth.on_playback_start = eye_controller.send_speaking
-face_security = FaceSecurityManager(speak_fn=speak, start_camera=False)
+face_security = FaceSecurityManager(speak_fn=speak, start_camera=False, auto_stop_when_security_off=True)
 
 
 # ---------------------------------------------------------------------------
@@ -825,13 +825,11 @@ class JarvisPersonalityRouter:
                         message=pending.get("message", ""),
                         recipient=pending.get("recipient", ""),
                     )
-                    display_dialogue("JARVIS (Ollama)", reply)
                     speak(reply)
                     return True
                 if low in ("no", "cancel", "stop", "don't send", "do not send", "nevermind", "never mind"):
                     whatsapp_tools.clear_pending_whatsapp()
                     reply = "WhatsApp message cancelled, sir."
-                    display_dialogue("JARVIS (Ollama)", reply)
                     speak(reply)
                     return True
         except Exception:
@@ -853,7 +851,6 @@ class JarvisPersonalityRouter:
                 if "User confirmation required" in err:
                     confirm_prompt = err.split("Error: User confirmation required before sending WhatsApp messages.", 1)[-1].strip()
                     confirm_prompt = confirm_prompt or "Please confirm before I send that WhatsApp message, sir."
-                    display_dialogue("JARVIS (Ollama)", confirm_prompt)
                     speak(confirm_prompt)
                     return True
                 if reply and (not err or not any(k in err.lower() for k in ("connection", "urlopen", "http error", "timed out", "not reachable"))):
@@ -862,7 +859,6 @@ class JarvisPersonalityRouter:
                             face_security.start()
                         else:
                             face_security.stop()
-                    display_dialogue("JARVIS (Ollama)", reply)
                     speak(reply)
                     return True
                 err = err or "empty response"
@@ -1258,8 +1254,21 @@ def main():
     if face_security.is_security_mode_active():
         face_security.start()
 
+    def _watch_security_state():
+        while not getattr(manager, "_stop_event", threading.Event()).is_set():
+            try:
+                should_run = face_security.is_security_mode_active()
+                if should_run and not face_security.running:
+                    face_security.start()
+                elif not should_run and face_security.running:
+                    face_security.stop()
+            except Exception:
+                pass
+            time.sleep(1.0)
+
     manager = DualActivationManager()
     manager.start_keyboard_listener()
+    threading.Thread(target=_watch_security_state, daemon=True, name="SecurityStateWatcher").start()
 
     # One-time application startup greeting upon launch (single concise sentence)
     hour = datetime.datetime.now().hour
