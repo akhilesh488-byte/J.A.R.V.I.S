@@ -23,7 +23,8 @@ Servo servo6;     // pin 6 (neck)
 /* ---------- SMOOTH MOTION STATE ---------- */
 
 const unsigned long stepDelay = 20;     // ms per 1-degree tick
-const unsigned long thinkHoldMs = 500;  // ms to hold left glance during 'T'
+const unsigned long thinkHoldMs = 400;  // ms to hold each side during 'T'
+const int lidThink = 70;                // subtle squint during thinking (within [40..90])
 const unsigned long blinkOpenWaitMs = 3000;   // ms to stay open between blinks
 const unsigned long blinkCloseHoldMs = 1000;  // ms to stay closed during blink
 
@@ -43,7 +44,9 @@ enum EyeAnimState {
   STATE_ACT_RIGHT,
   STATE_ACT_CENTER,
   STATE_THINK_LEFT,
-  STATE_THINK_HOLD,
+  STATE_THINK_HOLD_L,
+  STATE_THINK_RIGHT,
+  STATE_THINK_HOLD_R,
   STATE_THINK_CENTER
 };
 
@@ -106,7 +109,7 @@ void handleSerialLine(const char* line) {
     } else if (cmd == 'T') {
       isAwake = true;
       animState = STATE_THINK_LEFT;
-      targetLid = lidOpen;
+      targetLid = lidThink;
       targetEye = eyeLeft;
       blinkStage = BLINK_WAIT_OPEN;
       Serial.println(F("[UNO] CMD: T (Thinking)"));
@@ -189,19 +192,34 @@ void updateStateTransitions() {
     case STATE_THINK_LEFT:
       if (eyePos == eyeLeft) {
         thinkHoldStart = now;
-        animState = STATE_THINK_HOLD;
+        animState = STATE_THINK_HOLD_L;
       }
       break;
 
-    case STATE_THINK_HOLD:
+    case STATE_THINK_HOLD_L:
+      if (now - thinkHoldStart >= thinkHoldMs) {
+        animState = STATE_THINK_RIGHT;
+        targetEye = eyeRight;
+      }
+      break;
+
+    case STATE_THINK_RIGHT:
+      if (eyePos == eyeRight) {
+        thinkHoldStart = now;
+        animState = STATE_THINK_HOLD_R;
+      }
+      break;
+
+    case STATE_THINK_HOLD_R:
       if (now - thinkHoldStart >= thinkHoldMs) {
         animState = STATE_THINK_CENTER;
         targetEye = eyeCenter;
+        targetLid = lidOpen;
       }
       break;
 
     case STATE_THINK_CENTER:
-      if (eyePos == eyeCenter) {
+      if (eyePos == eyeCenter && lidPos == lidOpen) {
         animState = STATE_IDLE;
         blinkStage = BLINK_WAIT_OPEN;
         blinkTimerStart = now;
