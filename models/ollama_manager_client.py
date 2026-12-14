@@ -549,6 +549,25 @@ class OllamaManagerClient:
             else:
                 # Regular spoken/text reply
                 final_reply = content
+                # Guard: if 3B model answered a security mode command without calling the tool, sync state
+                if tool_called is None and not config.BENCHMARK_MODE and "security mode" in user_input.lower():
+                    u_low = user_input.lower()
+                    sec_action = None
+                    if any(w in u_low for w in ("stop", "disable", "deactivate", "turn off", "off")):
+                        sec_action = "disable"
+                    elif any(w in u_low for w in ("start", "enable", "activate", "turn on", "on")):
+                        sec_action = "enable"
+                    if sec_action:
+                        try:
+                            if dispatch_table is not None and "control_security_mode" in dispatch_table:
+                                final_reply = str(dispatch_table["control_security_mode"](action=sec_action))
+                            else:
+                                from tools.security_tools import control_security_mode
+                                final_reply = str(control_security_mode(sec_action))
+                            tool_called = "control_security_mode"
+                            tool_args = {"action": sec_action}
+                        except Exception:
+                            pass
                 break
 
         # Final raw-JSON safety guard: never speak raw JSON
