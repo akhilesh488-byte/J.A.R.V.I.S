@@ -133,7 +133,8 @@ def clean_text_for_tts(text: str) -> str:
     """
     if not text:
         return ""
-    cleaned = re.sub(r"[*_#`~>\[\]]", "", text)
+    cleaned = text.replace("\u2014", ", ").replace("\u2013", ", ")
+    cleaned = re.sub(r"[*_#`~>\[\]]", "", cleaned)
     cleaned = cleaned.encode("ascii", "ignore").decode("ascii")
     cleaned = re.sub(r"[!]+", ".", cleaned)
     cleaned = re.sub(r"[?]+", ".", cleaned)
@@ -1270,10 +1271,10 @@ def main():
     manager.start_keyboard_listener()
     threading.Thread(target=_watch_security_state, daemon=True, name="SecurityStateWatcher").start()
 
-    # One-time application startup greeting upon launch (single concise sentence)
+    # One-time application startup greeting upon launch
     hour = datetime.datetime.now().hour
     salutation = "Good morning, sir" if 5 <= hour < 12 else ("Good afternoon, sir" if 12 <= hour < 17 else "Good evening, sir")
-    startup_greeting = f"{salutation}. Voice systems are online — press F2 or call my name whenever you wish to speak."
+    startup_greeting = f"{salutation}. All voice systems are online and ready for your command."
     display_dialogue("ACTIVATION", "System Startup")
     speak(startup_greeting)
 
