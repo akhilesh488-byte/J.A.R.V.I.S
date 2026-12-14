@@ -57,6 +57,7 @@ save_object_location(obj: str, location: str) - Save where a physical item/objec
 find_object_location(query_obj: str) - Find where a remembered physical item/object was placed
 control_security_mode(action: str) - Control camera security surveillance ("enable", "disable", "status", or "logs")
 get_system_telemetry() - Get live CPU, RAM, and GPU temperature telemetry
+write_in_notepad(content: str) - Write text into a Notepad document and open it
 """
 
 

@@ -329,3 +329,21 @@ def get_system_telemetry(**kwargs) -> str:
 
     return f"CPU load is {cpu_load}, RAM usage is {mem_pct}, and GPU temperature is {gpu_temp}."
 
+
+def write_in_notepad(content: str) -> str:
+    """Write text to a file and open it in Windows Notepad."""
+    text = (content or "").strip()
+    if not text:
+        return "Please tell me what you would like me to write in Notepad, sir."
+
+    os.makedirs(config.DATA_DIR, exist_ok=True)
+    note_path = os.path.join(config.DATA_DIR, "notepad_note.txt")
+    try:
+        with open(note_path, "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+        if sys.platform == "win32":
+            subprocess.Popen(["notepad.exe", note_path])
+        return "I've written that into Notepad for you, sir."
+    except Exception as e:
+        return f"Unable to write to Notepad: {e}"
+

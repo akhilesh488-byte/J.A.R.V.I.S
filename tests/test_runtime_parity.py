@@ -97,6 +97,7 @@ class TestRegistryParity(unittest.TestCase):
             "find_object_location",
             "control_security_mode",
             "get_system_telemetry",
+            "write_in_notepad",
         }
         schema_names = {t["name"] for t in TOOL_SCHEMAS}
         sig_names = set(TOOL_SIGNATURES.keys())

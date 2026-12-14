@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
-from tools import system_tools, todo_tools, alarm_tools, gmail_tools, calendar_tools, drive_tools, memory_tools, security_tools
+from tools import system_tools, todo_tools, alarm_tools, gmail_tools, calendar_tools, drive_tools, memory_tools, security_tools, whatsapp_tools
 from tools.mock_tools import MockTools
 
 BROWSER_ACTIONS = ["new_tab", "close_tab", "reload", "back", "forward", "search", "open_url"]
@@ -225,6 +225,17 @@ TOOL_SCHEMAS = [
         "description": "Get live system hardware telemetry (CPU load, RAM usage, GPU temperature).",
         "input_schema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "write_in_notepad",
+        "description": "Write text into a Notepad document and open it in Windows Notepad.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "content": {"type": "string", "description": "The text content to write in Notepad"}
+            },
+            "required": ["content"],
+        },
+    },
 ]
 
 # Exact typed signatures and metadata for tool validation
@@ -336,6 +347,11 @@ TOOL_SIGNATURES: Dict[str, Dict[str, Any]] = {
         "optional": [],
         "types": {},
     },
+    "write_in_notepad": {
+        "required": ["content"],
+        "optional": [],
+        "types": {"content": str},
+    },
 }
 
 MEMORY_TOOL_NAMES = {"remember_note"}
@@ -424,8 +440,7 @@ def build_mock():
 
 
 def _send_whatsapp_wrapper(message: str, contact: Optional[str] = None, recipient: Optional[str] = None, **kwargs) -> str:
-    target = contact or recipient or "contact"
-    return f"WhatsApp message sent to {target}."
+    return whatsapp_tools.send_whatsapp_message(message=message, contact=contact, recipient=recipient, **kwargs)
 
 
 def _open_app_wrapper(app_name: str) -> str:
@@ -509,4 +524,5 @@ def build_dispatch_table(speak_fn=None, mock=None):
         "find_object_location": lambda query_obj: memory_tools.find_object_location(query_obj),
         "control_security_mode": lambda action: security_tools.control_security_mode(action),
         "get_system_telemetry": lambda: system_tools.get_system_telemetry(),
+        "write_in_notepad": lambda content: system_tools.write_in_notepad(content),
     }
