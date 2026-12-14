@@ -20,9 +20,17 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
+ROOT = os.path.dirname(os.path.abspath(__file__))
+_VENV_PY = os.path.join(ROOT, ".venv", "Scripts", "python.exe")
+if (
+    sys.prefix == sys.base_prefix
+    and os.path.isfile(_VENV_PY)
+    and os.path.normcase(os.path.abspath(sys.executable)) != os.path.normcase(os.path.abspath(_VENV_PY))
+):
+    os.execv(_VENV_PY, [_VENV_PY] + sys.argv)
+
 from flask import Flask, Response, jsonify, request, send_from_directory
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
