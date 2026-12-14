@@ -732,6 +732,16 @@ def stream():
 @app.route("/start", methods=["POST"])
 def start_jarvis():
     global _proc
+    if os.environ.get("JARVIS_SKIP_WEB_AUTH", "0") != "1":
+        mgr = _get_web_face_sec()
+        if not mgr.is_face_unlocked():
+            mgr.start()
+            return jsonify({
+                "ok": False,
+                "face_locked": True,
+                "msg": f"Face unlock required. Look at the camera to verify {config.AUTHORIZED_OWNER}…",
+            })
+
     with _proc_lock:
         if _proc and _proc.poll() is None:
             return jsonify({"ok": False, "msg": "JARVIS voice loop is already running."})
@@ -806,6 +816,16 @@ def command():
     if not text:
         return jsonify({"ok": False, "msg": "Please enter a command."}), 400
 
+    if os.environ.get("JARVIS_SKIP_WEB_AUTH", "0") != "1":
+        mgr = _get_web_face_sec()
+        if not mgr.is_face_unlocked():
+            mgr.start()
+            return jsonify({
+                "ok": False,
+                "face_locked": True,
+                "msg": f"Face unlock required. Look at the camera to verify {config.AUTHORIZED_OWNER}…",
+            })
+
     _safe_put({"type": "user", "text": text})
     _trigger_web_eye_thinking()
     try:
@@ -830,6 +850,54 @@ def command():
         err = f"Command execution failed: {e}"
         _safe_put({"type": "error", "text": err})
         return jsonify({"ok": False, "msg": err}), 500
+
+
+@app.route("/api/face/status")
+def api_face_status():
+    mgr = _get_web_face_sec()
+    return jsonify({
+        "unlocked": mgr.is_face_unlocked(),
+        "current_user": mgr.get_current_user(),
+        "camera_active": bool(mgr.running),
+        "authorized_owner": config.AUTHORIZED_OWNER,
+    })
+
+
+@app.route("/api/face/unlock-start", methods=["POST"])
+def api_face_unlock_start():
+    mgr = _get_web_face_sec()
+    started = mgr.start()
+    return jsonify({
+        "ok": started or mgr.is_face_unlocked(),
+        "unlocked": mgr.is_face_unlocked(),
+        "camera_active": bool(mgr.running),
+    })
+
+
+@app.route("/api/face/lock", methods=["POST"])
+def api_face_lock():
+    mgr = _get_web_face_sec()
+    mgr.reset_unlock()
+    return jsonify({"ok": True, "unlocked": False})
+
+
+@app.route("/api/face/feed")
+def api_face_feed():
+    mgr = _get_web_face_sec()
+    if not mgr.running:
+        mgr.start()
+
+    def _gen():
+        while True:
+            jpg = mgr.get_latest_jpeg()
+            if jpg is not None:
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n\r\n" + jpg + b"\r\n"
+                )
+            time.sleep(0.06)
+
+    return Response(_gen(), mimetype="multipart/x-mixed-replace; boundary=frame")
 
 
 @app.route("/api/security/status")
@@ -916,14 +984,6 @@ if __name__ == "__main__":
     print(f"  GGUF       ->  {'Found' if os.path.exists(GGUF_FILE) else 'Missing'} ({os.path.basename(GGUF_FILE)})")
     print("  Website    ->  http://localhost:5000")
     print("=" * 64 + "\n")
-
-    if os.environ.get("JARVIS_SKIP_WEB_AUTH", "0") != "1":
-        print("[AUTH] Opening camera to verify authorized owner (Akhilesh)...", flush=True)
-        auth_ok, auth_msg = _get_web_face_sec().verify_owner_on_startup(timeout_sec=10.0)
-        print(f"[AUTH] {auth_msg}", flush=True)
-        if not auth_ok:
-            print("[AUTH] Access denied — Ollama & Web Console will not start.", flush=True)
-            sys.exit(1)
 
     atexit.register(_release_web_eye_ctrl)
     atexit.register(_release_web_face_camera)

@@ -453,6 +453,21 @@
       </div>
 
       <div class="sb-sec">
+        <div class="sb-ttl" style="display:flex;align-items:center;justify-content:space-between">
+          <span>Face Unlock &amp; Camera</span>
+          <span id="faceLockBadge" style="font-size:.7rem;padding:2px 7px;border-radius:999px;background:rgba(245,158,11,.18);color:#fcd34d;font-weight:600">🔒 Locked</span>
+        </div>
+        <div id="faceCamBox" style="margin-top:6px;border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,.1);background:#0d131a;position:relative;min-height:130px;display:flex;align-items:center;justify-content:center">
+          <img id="faceCamImg" alt="Live Camera Feed" style="width:100%;display:none;object-fit:cover;border-radius:9px"/>
+          <div id="faceCamPlaceholder" style="font-size:.75rem;color:#7a8b9b;text-align:center;padding:12px">Camera standby.<br/>Click Start Voice Loop or Send to unlock.</div>
+        </div>
+        <div style="display:flex;gap:6px;margin-top:6px">
+          <button type="button" class="demo-btn" style="flex:1;font-size:.72rem;padding:4px 8px" onclick="openFaceCamera()">📷 Show Camera</button>
+          <button type="button" class="demo-btn" style="font-size:.72rem;padding:4px 8px" onclick="lockFaceAuth()">🔒 Lock</button>
+        </div>
+      </div>
+
+      <div class="sb-sec">
         <div class="sb-ttl">Live Hardware Telemetry</div>
         <div class="stats-grid">
           <div class="stat-box"><div class="stat-val" id="telCpu">--</div><div class="stat-key">CPU Load</div></div>
@@ -818,7 +833,11 @@ async function sendCommand(ev){
       body:JSON.stringify({command:text,speak})
     });
     const data=await resp.json();
-    if(!data.ok){
+    if(data.face_locked){
+      openFaceCamera();
+      addMsg({type:'face',text:data.msg||'Face unlock required. Look at the camera…'});
+      waitForFaceUnlock(()=>sendQuick(text));
+    }else if(!data.ok){
       addMsg({type:'error',text:data.msg||'Command failed.'});
     }else{
       refreshSecurity();
@@ -983,13 +1002,86 @@ refreshObjects();
 setInterval(refreshSecurity,5000);
 setInterval(refreshObjects,5000);
 
+/* ── Face Unlock & Live Camera ── */
+let _facePollTimer=null;
+function updateFaceUI(d){
+  const badge=document.getElementById('faceLockBadge');
+  const img=document.getElementById('faceCamImg');
+  const ph=document.getElementById('faceCamPlaceholder');
+  if(!badge) return;
+  if(d.unlocked){
+    badge.textContent='🔓 '+esc(d.authorized_owner||'Unlocked');
+    badge.style.background='rgba(34,197,94,.18)';
+    badge.style.color='#86efac';
+  }else{
+    badge.textContent='🔒 Locked';
+    badge.style.background='rgba(245,158,11,.18)';
+    badge.style.color='#fcd34d';
+  }
+  if(d.camera_active){
+    if(!img.getAttribute('data-live')){
+      img.src='/api/face/feed?t='+Date.now();
+      img.setAttribute('data-live','1');
+    }
+    img.style.display='block';
+    ph.style.display='none';
+  }else{
+    img.removeAttribute('data-live');
+    img.src='';
+    img.style.display='none';
+    ph.style.display='block';
+  }
+}
+async function refreshFaceStatus(){
+  try{
+    const d=await fetch('/api/face/status').then(r=>r.json());
+    updateFaceUI(d);
+    return d;
+  }catch(_){return null;}
+}
+async function openFaceCamera(){
+  await fetch('/api/face/unlock-start',{method:'POST'}).catch(()=>{});
+  const img=document.getElementById('faceCamImg');
+  const ph=document.getElementById('faceCamPlaceholder');
+  if(img){img.src='/api/face/feed?t='+Date.now();img.setAttribute('data-live','1');img.style.display='block';}
+  if(ph){ph.style.display='none';}
+  refreshFaceStatus();
+}
+async function lockFaceAuth(){
+  await fetch('/api/face/lock',{method:'POST'}).catch(()=>{});
+  refreshFaceStatus();
+}
+function waitForFaceUnlock(onUnlocked){
+  if(_facePollTimer) clearInterval(_facePollTimer);
+  _facePollTimer=setInterval(async()=>{
+    const d=await refreshFaceStatus();
+    if(d && d.unlocked){
+      clearInterval(_facePollTimer);
+      _facePollTimer=null;
+      addMsg({type:'face',text:`Face verified: ${d.authorized_owner}. Access granted.`});
+      if(typeof onUnlocked==='function') onUnlocked();
+    }
+  },500);
+}
+refreshFaceStatus();
+setInterval(refreshFaceStatus,3000);
+
 /* ── Start / Stop Voice Loop ── */
 async function doStart(){
   setState('starting');
-  addMsg({type:'status',text:'Starting local voice loop (main.py --mode local)…'});
+  addMsg({type:'status',text:'Checking Face Unlock & starting voice loop…'});
   try{
     const d=await fetch('/start',{method:'POST'}).then(r=>r.json());
-    if(!d.ok){addMsg({type:'error',text:d.msg});setState('offline');}
+    if(d.face_locked){
+      setState('offline');
+      openFaceCamera();
+      addMsg({type:'face',text:d.msg});
+      waitForFaceUnlock(()=>doStart());
+    }else if(!d.ok){
+      addMsg({type:'error',text:d.msg});setState('offline');
+    }else{
+      refreshFaceStatus();
+    }
   }catch(e){addMsg({type:'error',text:'Cannot reach server: '+e.message});setState('offline');}
 }
 async function doStop(){

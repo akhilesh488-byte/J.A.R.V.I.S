@@ -87,6 +87,8 @@ class FaceSecurityManager:
         self.last_owner_seen_ts: float = 0.0
         self._last_snapshot_ts: float = 0.0
         self._current_user: str = "None"
+        self._unlocked_ever: bool = False
+        self._latest_jpeg: Optional[bytes] = None
         self._security_mode_active: bool = self._read_security_state_file()
 
         self.cap = None
@@ -290,6 +292,25 @@ class FaceSecurityManager:
             return False
         return (time.time() - last_seen) <= config.FACE_AUTH_GRACE_SECONDS
 
+    def is_face_unlocked(self) -> bool:
+        """Session-level Face Unlock: True once owner has been recognized."""
+        if not config.FACE_AUTH_ENABLED or not self._owner_has_photos:
+            return True
+        if self._resnet is None and not _DEEPFACE_AVAILABLE:
+            return True
+        with self._lock:
+            return self._unlocked_ever
+
+    def reset_unlock(self) -> None:
+        with self._lock:
+            self._unlocked_ever = False
+            self.last_owner_seen_ts = 0.0
+            self._current_user = "None"
+
+    def get_latest_jpeg(self) -> Optional[bytes]:
+        with self._lock:
+            return self._latest_jpeg
+
     def verify_owner_on_startup(self, timeout_sec: float = 10.0) -> Tuple[bool, str]:
         """
         Open the webcam once before LLM initialization to verify the authorized owner.
@@ -418,6 +439,7 @@ class FaceSecurityManager:
                 self._recog_cache = names
                 if any(n.strip().lower() == owner_lower for n in names if n != _UNKNOWN_LABEL):
                     self.last_owner_seen_ts = now
+                    self._unlocked_ever = True
                     self._current_user = config.AUTHORIZED_OWNER
                 else:
                     known = [n for n in names if n != _UNKNOWN_LABEL]
@@ -510,7 +532,7 @@ class FaceSecurityManager:
             self._last_n_counts.append(len(faces))
 
             if len(faces) > 0:
-                if self._frame_no % self._RECOG_EVERY_N == 0:
+                if not self._recog_cache or (self._frame_no % self._RECOG_EVERY_N == 0):
                     self._trigger_recognition(frame, faces)
             else:
                 with self._lock:
@@ -520,4 +542,33 @@ class FaceSecurityManager:
                     ):
                         self._current_user = "None"
 
-            time.sleep(0.02)
+            # Encode annotated frame for live Web Face Unlock / Security stream
+            try:
+                disp = frame.copy()
+                with self._lock:
+                    cached_names = list(self._recog_cache)
+                    unlocked_now = self._unlocked_ever
+                for i, (x, y, w, h) in enumerate(faces):
+                    lbl = cached_names[i] if i < len(cached_names) else "Scanning..."
+                    if lbl.strip().lower() == (config.AUTHORIZED_OWNER or "").strip().lower():
+                        color = (34, 197, 94)
+                        text_lbl = f"{lbl} (AUTHORIZED)"
+                    elif lbl == _UNKNOWN_LABEL:
+                        color = (0, 0, 255)
+                        text_lbl = "UNKNOWN"
+                    else:
+                        color = (0, 191, 255)
+                        text_lbl = lbl
+                    cv2.rectangle(disp, (x, y), (x + w, y + h), color, 2)
+                    cv2.putText(disp, text_lbl, (x, max(22, y - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+                status_txt = f"UNLOCKED: {config.AUTHORIZED_OWNER}" if unlocked_now else "LOCKED: Look at camera"
+                status_col = (34, 197, 94) if unlocked_now else (0, 165, 255)
+                cv2.putText(disp, status_txt, (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, status_col, 2)
+                ok_enc, buf = cv2.imencode(".jpg", disp, [int(cv2.IMWRITE_JPEG_QUALITY), 75])
+                if ok_enc:
+                    with self._lock:
+                        self._latest_jpeg = buf.tobytes()
+            except Exception:
+                pass
+
+            time.sleep(0.03)
