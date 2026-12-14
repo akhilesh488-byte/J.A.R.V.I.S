@@ -14,12 +14,20 @@ data/*.png
 data/*.wav
 data/screenshot.png
 data/jarvis_command.wav
+data/security_snapshots/
+data/security_log.json
+data/security_state.json
+data/object_locations.json
+data/pending_whatsapp.json
+data/notepad_note.txt
+data/contacts.json
 *.gguf
 *.crdownload
 results/test_out/
 
 # Secrets and OAuth Credentials
 credentials.json
+gmail_cred.json
 token.json
 .env
 
