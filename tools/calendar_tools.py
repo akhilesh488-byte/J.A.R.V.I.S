@@ -72,20 +72,30 @@ def list_upcoming_events(count: int = 5) -> str:
         return f"I couldn't read your calendar right now: {e}"
 
 
+def _normalize_iso_datetime(dt_str: str) -> str:
+    """Normalize space-separated or short ISO timestamps to RFC3339 for Google Calendar."""
+    s = (dt_str or "").strip().replace(" ", "T")
+    if len(s) == 16 and "T" in s:  # YYYY-MM-DDTHH:MM -> add :00
+        s += ":00"
+    return s
+
+
 def create_event(summary: str, start_time: str, end_time: str, description: str = "") -> str:
     """
     Schedule an event in Google Calendar (or local calendar_events.json if
     OAuth credentials are not configured).
     """
     clean_summary = (summary or "").strip() or "Scheduled Event"
+    start_iso = _normalize_iso_datetime(start_time)
+    end_iso = _normalize_iso_datetime(end_time)
 
     try:
         service = get_service("calendar", "v3")
-        start_obj = {"dateTime": start_time}
-        end_obj = {"dateTime": end_time}
-        if not (str(start_time).endswith("Z") or "+" in str(start_time)[10:]):
+        start_obj = {"dateTime": start_iso}
+        end_obj = {"dateTime": end_iso}
+        if not (start_iso.endswith("Z") or "+" in start_iso[10:]):
             start_obj["timeZone"] = "Asia/Kolkata"
-        if not (str(end_time).endswith("Z") or "+" in str(end_time)[10:]):
+        if not (end_iso.endswith("Z") or "+" in end_iso[10:]):
             end_obj["timeZone"] = "Asia/Kolkata"
 
         event_body = {
@@ -95,7 +105,7 @@ def create_event(summary: str, start_time: str, end_time: str, description: str 
             "end": end_obj,
         }
         service.events().insert(calendarId="primary", body=event_body).execute()
-        return f"Scheduled '{clean_summary}' starting {start_time} on Google Calendar."
+        return f"Scheduled '{clean_summary}' starting {start_iso} on Google Calendar."
     except Exception as e:
         if "credentials.json" in str(e).lower() or isinstance(e, FileNotFoundError):
             events = _load_local_events()
