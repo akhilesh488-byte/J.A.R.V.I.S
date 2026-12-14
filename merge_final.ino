@@ -70,21 +70,25 @@ void handleSerialLine(const char* line) {
       animState = STATE_IDLE;
       targetLid = lidClose;
       targetEye = eyeCenter;
+      Serial.println(F("[UNO] CMD: C (Close)"));
       return;
     } else if (cmd == 'R') {
       animState = STATE_IDLE;
       targetLid = lidOpen;
       targetEye = eyeCenter;
+      Serial.println(F("[UNO] CMD: R (Ready)"));
       return;
     } else if (cmd == 'A') {
       animState = STATE_ACT_OPEN;
       targetLid = lidOpen;
       targetEye = eyeCenter;
+      Serial.println(F("[UNO] CMD: A (Boot Scan)"));
       return;
     } else if (cmd == 'T') {
       animState = STATE_THINK_LEFT;
       targetLid = lidOpen;
       targetEye = eyeLeft;
+      Serial.println(F("[UNO] CMD: T (Thinking)"));
       return;
     }
   }
@@ -211,6 +215,7 @@ void setup() {
   animState = STATE_IDLE;
 
   writeEyesClamped();
+  Serial.println(F("[UNO] Boot ready (eyes closed)."));
 }
 
 /* ---------- LOOP (NON-BLOCKING) ---------- */
