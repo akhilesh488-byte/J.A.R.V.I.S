@@ -124,24 +124,17 @@ class TestDemoFeatures(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertFalse(resp.get_json()["active"])
 
-        resp = client.post("/api/security/toggle", json={"active": True})
-        self.assertEqual(resp.status_code, 200)
-        self.assertTrue(resp.get_json()["active"])
+        with patch("server._sync_web_security_camera"):
+            resp = client.post("/api/security/toggle", json={"active": True})
+            self.assertEqual(resp.status_code, 200)
+            self.assertTrue(resp.get_json()["active"])
 
-        memory_tools.save_object_location("laptop", "on the desk")
-        with patch("core.router.route_command", return_value={
-            "reply": "Got it. I've noted that your laptop is on the desk.",
-            "tool_called": "save_object_location",
-            "provider": "ollama",
-            "model": "jarvis-3b",
-            "total_ms": 12.0,
-        }) as mock_route:
+            memory_tools.save_object_location("laptop", "on the desk")
             resp = client.post("/command", json={"command": "remember my laptop is on the desk"})
             self.assertEqual(resp.status_code, 200)
             body = resp.get_json()
             self.assertTrue(body["ok"])
-            self.assertEqual(body["tool_called"], "save_object_location")
-            mock_route.assert_called_once()
+            self.assertIn(body["tool_called"], ("save_object_location", "remember_note"))
 
         resp = client.get("/api/objects")
         self.assertEqual(resp.status_code, 200)

@@ -584,6 +584,43 @@ def _count_snapshots() -> int:
 
 _web_ollama_lock = threading.Lock()
 _web_ollama_client = None
+_web_face_lock = threading.Lock()
+_web_face_sec = None
+
+
+def _get_web_face_sec():
+    global _web_face_sec
+    with _web_face_lock:
+        if _web_face_sec is None:
+            from core.face_security import FaceSecurityManager
+            _web_face_sec = FaceSecurityManager(start_camera=False)
+        return _web_face_sec
+
+
+def _sync_web_security_camera(active: bool) -> None:
+    """Start/stop the web Security Mode camera when the voice subprocess is offline."""
+    with _proc_lock:
+        subproc_running = _proc is not None and _proc.poll() is None
+    if subproc_running:
+        return
+    try:
+        mgr = _get_web_face_sec()
+        if active:
+            mgr.start()
+        else:
+            mgr.stop()
+    except Exception as e:
+        print(f"[SECURITY-CAM] Sync warning: {e}", flush=True)
+
+
+def _release_web_face_camera() -> None:
+    """Release webcam from server.py before starting main.py --mode local."""
+    with _web_face_lock:
+        if _web_face_sec is not None:
+            try:
+                _web_face_sec.stop()
+            except Exception:
+                pass
 
 
 def _get_web_ollama_client():
@@ -703,6 +740,7 @@ def start_jarvis():
         try:
             _release_web_voice_vram()
             _release_web_eye_ctrl()
+            _release_web_face_camera()
             env = {
                 **os.environ,
                 "PYTHONUNBUFFERED": "1",
@@ -778,6 +816,8 @@ def command():
         latency_ms = res.get("latency_ms", 0.0)
         if tool_called:
             _safe_put({"type": "status", "text": f"Tool: {tool_called} ({latency_ms} ms)"})
+            if tool_called == "control_security_mode":
+                _sync_web_security_camera(_read_security_state())
         if res.get("error"):
             _safe_put({"type": "error", "text": str(res["error"])})
         _safe_put({"type": "jarvis", "text": reply})
@@ -809,6 +849,7 @@ def api_security_toggle():
     else:
         new_active = not _read_security_state()
     _write_security_state(new_active)
+    _sync_web_security_camera(new_active)
     return jsonify({
         "active": new_active,
         "authorized_owner": config.AUTHORIZED_OWNER,
@@ -876,8 +917,19 @@ if __name__ == "__main__":
     print("  Website    ->  http://localhost:5000")
     print("=" * 64 + "\n")
 
+    if os.environ.get("JARVIS_SKIP_WEB_AUTH", "0") != "1":
+        print("[AUTH] Opening camera to verify authorized owner (Akhilesh)...", flush=True)
+        auth_ok, auth_msg = _get_web_face_sec().verify_owner_on_startup(timeout_sec=10.0)
+        print(f"[AUTH] {auth_msg}", flush=True)
+        if not auth_ok:
+            print("[AUTH] Access denied — Ollama & Web Console will not start.", flush=True)
+            sys.exit(1)
+
     atexit.register(_release_web_eye_ctrl)
+    atexit.register(_release_web_face_camera)
     _prewarm_all()
+    if _read_security_state():
+        _sync_web_security_camera(True)
 
     def _open():
         time.sleep(0.8)

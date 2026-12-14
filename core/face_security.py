@@ -33,6 +33,18 @@ except ImportError:
     _CV2_AVAILABLE = False
 
 try:
+    from facenet_pytorch import InceptionResnetV1, MTCNN
+    import torch
+    from PIL import Image
+    _FACENET_AVAILABLE = True
+except ImportError:
+    InceptionResnetV1 = None  # type: ignore
+    MTCNN = None  # type: ignore
+    torch = None  # type: ignore
+    Image = None  # type: ignore
+    _FACENET_AVAILABLE = False
+
+try:
     from deepface import DeepFace
     _DEEPFACE_AVAILABLE = True
 except ImportError:
@@ -62,6 +74,10 @@ class FaceSecurityManager:
         self._file_lock = threading.Lock()
 
         self._known_db: Dict[str, List[str]] = {}
+        self._facenet_db: Dict[str, List[object]] = {}
+        self._facenet_device = None
+        self._mtcnn = None
+        self._resnet = None
         self._owner_has_photos: bool = False
         self._recog_cache: List[str] = []
         self._recog_busy: bool = False
@@ -78,9 +94,57 @@ class FaceSecurityManager:
         self._thread: Optional[threading.Thread] = None
 
         self._load_known_faces()
+        self._init_facenet()
 
         if start_camera:
             self.start()
+
+    def _init_facenet(self) -> None:
+        if not _FACENET_AVAILABLE or not self._known_db:
+            return
+        try:
+            self._facenet_device = "cuda" if torch.cuda.is_available() else "cpu"
+            self._mtcnn = MTCNN(image_size=160, margin=20, keep_all=False, device=self._facenet_device)
+            self._resnet = InceptionResnetV1(pretrained="vggface2").eval().to(self._facenet_device)
+
+            for person_name, img_paths in self._known_db.items():
+                embs = []
+                for p in img_paths:
+                    try:
+                        img = Image.open(p).convert("RGB")
+                        emb = self._embed_pil(img)
+                        if emb is not None:
+                            embs.append(emb)
+                    except Exception:
+                        continue
+                if embs:
+                    self._facenet_db[person_name] = embs
+            logger.info(
+                "FaceNet initialized (%s): loaded embeddings for %s",
+                self._facenet_device,
+                list(self._facenet_db.keys()),
+            )
+        except Exception as e:
+            logger.warning("FaceNet init failed (%s); falling back.", e)
+            self._resnet = None
+
+    def _embed_pil(self, pil_img) -> Optional[object]:
+        if self._resnet is None:
+            return None
+        try:
+            aligned = self._mtcnn(pil_img) if self._mtcnn is not None else None
+            if aligned is None:
+                import torchvision.transforms.functional as TF
+                resized = pil_img.resize((160, 160))
+                tensor = TF.to_tensor(resized)
+                aligned = (tensor - 0.5) / 0.5
+            batch = aligned.unsqueeze(0).to(self._facenet_device)
+            with torch.no_grad():
+                emb = self._resnet(batch)[0]
+                emb = torch.nn.functional.normalize(emb, p=2, dim=0)
+            return emb.cpu()
+        except Exception:
+            return None
 
     # ── lifecycle ─────────────────────────────────────────────────
 
@@ -216,7 +280,7 @@ class FaceSecurityManager:
     def is_owner_authorized(self) -> bool:
         if not config.FACE_AUTH_ENABLED:
             return True
-        if not _DEEPFACE_AVAILABLE or not self.running:
+        if (self._resnet is None and not _DEEPFACE_AVAILABLE) or not self.running:
             return True
         if not self._owner_has_photos:
             return True
@@ -225,6 +289,53 @@ class FaceSecurityManager:
         if last_seen <= 0:
             return False
         return (time.time() - last_seen) <= config.FACE_AUTH_GRACE_SECONDS
+
+    def verify_owner_on_startup(self, timeout_sec: float = 10.0) -> Tuple[bool, str]:
+        """
+        Open the webcam once before LLM initialization to verify the authorized owner.
+        Returns (authorized, status_message).
+        """
+        if not config.FACE_AUTH_ENABLED or not self._owner_has_photos:
+            return True, "Face auth bypassed (disabled or no owner photos)."
+        if not _CV2_AVAILABLE:
+            return False, "OpenCV not available for startup face verification."
+
+        cascade_path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        cascade = cv2.CascadeClassifier(cascade_path)
+        cap = cv2.VideoCapture(config.CAMERA_INDEX)
+        if not cap.isOpened():
+            return False, f"Camera {config.CAMERA_INDEX} could not be opened for owner verification."
+
+        owner_lower = (config.AUTHORIZED_OWNER or "").strip().lower()
+        deadline = time.time() + timeout_sec
+        saw_unknown = False
+        try:
+            while time.time() < deadline:
+                ret, frame = cap.read()
+                if not ret or frame is None:
+                    time.sleep(0.05)
+                    continue
+                gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+                hits = cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5, minSize=(55, 55))
+                if len(hits) == 0:
+                    time.sleep(0.05)
+                    continue
+                for (x, y, w, h) in hits:
+                    crop = frame[int(y): int(y) + int(h), int(x): int(x) + int(w)]
+                    name = self._identify_crop(crop)
+                    if name.strip().lower() == owner_lower:
+                        with self._lock:
+                            self.last_owner_seen_ts = time.time()
+                            self._current_user = config.AUTHORIZED_OWNER
+                        return True, f"Owner verified: {config.AUTHORIZED_OWNER}"
+                    saw_unknown = True
+                time.sleep(0.1)
+        finally:
+            cap.release()
+
+        if saw_unknown:
+            return False, "Access denied: Unrecognized user detected."
+        return False, "Access denied: No authorized face detected within timeout."
 
     def get_current_user(self) -> str:
         with self._lock:
@@ -248,6 +359,24 @@ class FaceSecurityManager:
         best_name = _UNKNOWN_LABEL
         best_dist = float("inf")
         threshold = config.FACE_DISTANCE_THRESHOLD
+
+        if self._resnet is not None and self._facenet_db and _CV2_AVAILABLE:
+            try:
+                rgb = cv2.cvtColor(crop, cv2.COLOR_BGR2RGB)
+                probe_emb = self._embed_pil(Image.fromarray(rgb))
+                if probe_emb is not None:
+                    for person_name, ref_embs in self._facenet_db.items():
+                        for ref_emb in ref_embs:
+                            dist = float(1.0 - torch.dot(probe_emb, ref_emb).item())
+                            if dist < threshold and dist < best_dist:
+                                best_dist = dist
+                                best_name = person_name
+                    return _UNKNOWN_LABEL if best_dist > threshold else best_name
+            except Exception:
+                pass
+
+        if not _DEEPFACE_AVAILABLE:
+            return _UNKNOWN_LABEL
 
         for person_name, img_paths in self._known_db.items():
             person_best_dist = float("inf")
@@ -275,7 +404,10 @@ class FaceSecurityManager:
 
     def _recognise_faces_worker(self, frame, faces: List[Tuple[int, int, int, int]]) -> None:
         try:
-            if not _DEEPFACE_AVAILABLE or not self._known_db:
+            recognizer_ready = (self._resnet is not None and bool(self._facenet_db)) or (
+                _DEEPFACE_AVAILABLE and bool(self._known_db)
+            )
+            if not recognizer_ready:
                 names = [_UNKNOWN_LABEL] * len(faces)
             else:
                 names = [self._identify_crop(frame[y: y + h, x: x + w]) for (x, y, w, h) in faces]
