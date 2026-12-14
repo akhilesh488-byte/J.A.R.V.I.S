@@ -432,13 +432,30 @@ def _release_web_eye_ctrl() -> None:
 
 
 def _get_web_voice_synth():
-    """Lazily load VoiceSynthesizer (with 3-tier CUDA -> CPU -> SAPI5 fallback)."""
+    """Lazily load VoiceSynthesizer (uses CPU XTTS v2 if voice subprocess holds CUDA)."""
     global _web_voice_synth
     with _voice_lock:
-        if _web_voice_synth is None:
+        if _web_voice_synth is None or getattr(_web_voice_synth, "tts", None) is None:
             os.environ.setdefault("COQUI_TOS_AGREED", "1")
             os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
             import jarvis_local
+
+            with _proc_lock:
+                subproc_running = _proc is not None and _proc.poll() is None
+
+            if subproc_running:
+                # Avoid CUDA contention with the voice loop subprocess: load XTTS on CPU
+                orig_cuda = None
+                try:
+                    import torch
+                    orig_cuda = torch.cuda.is_available
+                    torch.cuda.is_available = lambda: False
+                    jarvis_local.voice_synth = jarvis_local.VoiceSynthesizer()
+                finally:
+                    if orig_cuda is not None:
+                        torch.cuda.is_available = orig_cuda
+            elif getattr(jarvis_local.voice_synth, "tts", None) is None:
+                jarvis_local.voice_synth = jarvis_local.VoiceSynthesizer()
 
             _web_voice_synth = jarvis_local.voice_synth
             _web_voice_synth.on_playback_start = _trigger_web_eye_speaking

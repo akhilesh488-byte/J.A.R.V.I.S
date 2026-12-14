@@ -126,6 +126,40 @@ def _resolve_phone(recipient: str) -> Optional[str]:
     return None
 
 
+def _focus_whatsapp_window() -> bool:
+    if sys.platform != "win32":
+        return False
+    try:
+        import pygetwindow as gw
+        wins = [w for w in gw.getWindowsWithTitle("WhatsApp") if w.title]
+        if wins:
+            win = wins[0]
+            try:
+                if win.isMinimized:
+                    win.restore()
+                win.activate()
+            except Exception:
+                pass
+            return True
+    except Exception:
+        pass
+    try:
+        import subprocess
+        subprocess.run(
+            [
+                "powershell", "-NoProfile", "-Command",
+                "$wshell = New-Object -ComObject wscript.shell; $wshell.AppActivate('WhatsApp') | Out-Null",
+            ],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2.0,
+        )
+        return True
+    except Exception:
+        return False
+
+
 def send_whatsapp_message(message: str, contact: Optional[str] = None, recipient: Optional[str] = None, **kwargs) -> str:
     """Send a WhatsApp message via WhatsApp Desktop (whatsapp://) with WhatsApp Web fallback."""
     target = (contact or recipient or "").strip()
@@ -146,10 +180,18 @@ def send_whatsapp_message(message: str, contact: Optional[str] = None, recipient
     try:
         if sys.platform == "win32":
             os.startfile(desktop_uri)
-            time.sleep(2.5)
+            # Wait up to 5s for WhatsApp window to appear, then 1.5s for text box to populate
+            deadline = time.time() + 5.0
+            while time.time() < deadline:
+                if _focus_whatsapp_window():
+                    break
+                time.sleep(0.4)
+            time.sleep(1.5)
+            _focus_whatsapp_window()
             try:
                 import pyautogui
                 pyautogui.press("enter")
+                time.sleep(0.3)
             except Exception:
                 pass
             return f"WhatsApp message sent to {target}."

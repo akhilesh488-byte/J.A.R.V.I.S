@@ -1177,6 +1177,7 @@ class DualActivationManager:
                     log_status(f"Wake word 'Hey Jarvis' detected! (Score: {jarvis_score:.2f} >= {threshold:.2f})")
                     try:
                         stream.stop_stream()
+                        stream.close()
                     except Exception:
                         pass
                     oww.reset()
@@ -1186,10 +1187,16 @@ class DualActivationManager:
                     time.sleep(0.5)
                     oww.reset()
                     try:
-                        if stream.is_stopped():
-                            stream.start_stream()
-                    except Exception:
-                        pass
+                        stream = p.open(
+                            format=pyaudio.paInt16,
+                            channels=1,
+                            rate=16000,
+                            input=True,
+                            input_device_index=mic_idx,
+                            frames_per_buffer=chunk_size,
+                        )
+                    except Exception as reopen_err:
+                        log_status(f"Wake word stream reopen warning: {reopen_err}")
         except KeyboardInterrupt:
             pass
         except Exception as e:
