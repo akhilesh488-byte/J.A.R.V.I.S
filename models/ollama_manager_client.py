@@ -86,6 +86,8 @@ def is_confirmation_question(text: Optional[str]) -> bool:
         "are you sure you want to send",
         "confirm sending",
         "ready to send",
+        "user confirmation required",
+        "please say yes",
     ]
     if any(p in lower for p in confirm_phrases):
         return True
@@ -103,6 +105,8 @@ def is_clear_yes(text: Optional[str]) -> bool:
         "yes",
         "yeah",
         "yep",
+        "ok",
+        "okay",
         "sure",
         "confirm",
         "confirmed",
@@ -121,7 +125,7 @@ def is_clear_yes(text: Optional[str]) -> bool:
     }
     if cleaned in yes_exact:
         return True
-    if cleaned.startswith(("yes", "yeah", "yep", "sure", "please send", "go ahead")):
+    if cleaned.startswith(("yes", "yeah", "yep", "ok", "okay", "sure", "please send", "go ahead")):
         return True
     return False
 
@@ -472,7 +476,12 @@ class OllamaManagerClient:
                             gate_passed = False
 
                         if not gate_passed:
-                            tool_output = "Error: User confirmation required before sending WhatsApp messages."
+                            target = tool_args.get("contact") or tool_args.get("recipient") or "the recipient"
+                            msg = tool_args.get("message") or ""
+                            tool_output = (
+                                f"Error: User confirmation required before sending WhatsApp messages. "
+                                f"Shall I send '{msg}' to {target}? Please say yes or click Confirm."
+                            )
                             error_msg = tool_output
                         else:
                             if dispatch_table is not None and tool_called in dispatch_table:

@@ -565,16 +565,43 @@ def _count_snapshots() -> int:
     )
 
 
+_web_ollama_lock = threading.Lock()
+_web_ollama_client = None
+
+
+def _get_web_ollama_client():
+    global _web_ollama_client
+    with _web_ollama_lock:
+        if _web_ollama_client is None:
+            from models.ollama_manager_client import OllamaManagerClient
+            _web_ollama_client = OllamaManagerClient()
+        return _web_ollama_client
+
+
 def _execute_web_command(command: str) -> dict:
     """
     Routes every command submitted from the web dashboard directly through
-    Ollama / core.router.route_command (unified central brain with all 21 tools).
+    a persistent OllamaManagerClient (preserving multi-turn context for
+    confirmations like WhatsApp) with core.router.route_command fallback.
     """
     t0 = time.perf_counter()
     raw = (command or "").strip()
 
     if not raw:
         return {"reply": "Command unrecognized, sir. Standing by.", "tool_called": None, "provider": "local", "latency_ms": 0.0}
+
+    client = _get_web_ollama_client()
+    if client.is_available():
+        from tools.tool_registry import build_dispatch_table
+        res = client.ask(raw, dispatch_table=build_dispatch_table(speak_fn=None))
+        return {
+            "reply": res.get("reply") or "I couldn't process that request, sir.",
+            "tool_called": res.get("tool_called"),
+            "provider": "ollama",
+            "model": client.model,
+            "error": res.get("error"),
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+        }
 
     from core.router import route_command
 

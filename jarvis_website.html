@@ -715,11 +715,19 @@ function addMsg(ev){
   if(ev.type==='system'){
     div.innerHTML=`<div class="mtxt">${esc(ev.text)}</div>`;
   }else{
+    const needsConfirm = ev.type==='jarvis' && /user confirmation required|shall i send|please say yes or click confirm/i.test(ev.text||'');
+    const confirmHtml = needsConfirm
+      ? `<div style="display:flex;gap:8px;margin-top:8px">`+
+          `<button type="button" class="cmd-chip" style="background:rgba(34,197,94,.18);border-color:rgba(34,197,94,.45);color:#86efac;font-weight:600" onclick="this.parentElement.querySelectorAll('button').forEach(b=>b.disabled=true);sendQuick('yes, send it')">✓ Confirm &amp; Send</button>`+
+          `<button type="button" class="cmd-chip" style="background:rgba(239,68,68,.15);border-color:rgba(239,68,68,.4);color:#fca5a5" onclick="this.parentElement.querySelectorAll('button').forEach(b=>b.disabled=true);sendQuick('cancel')">✕ Cancel</button>`+
+        `</div>`
+      : '';
     div.innerHTML=
       `<div class="mico">${ICONS[ev.type]||'•'}</div>`+
       `<div class="mbody">`+
         `<div class="mlbl">${LABELS[ev.type]||''}</div>`+
         `<div class="mtxt">${esc(ev.text)}</div>`+
+        confirmHtml+
         `<div class="mts">${ts}</div>`+
       `</div>`;
   }
