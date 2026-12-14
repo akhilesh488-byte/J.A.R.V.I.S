@@ -62,14 +62,14 @@ def list_upcoming_events(count: int = 5) -> str:
             summaries.append(f"{event.get('summary', 'Untitled')} at {start}")
 
         return "Your upcoming events: " + "; ".join(summaries)
-    except FileNotFoundError:
-        events = _load_local_events()
-        if not events:
-            return "You have no upcoming events."
-        recent = events[-limit:]
-        summaries = [f"{e.get('summary', 'Untitled')} at {e.get('start_time', '')}" for e in recent]
-        return "Your upcoming events: " + "; ".join(summaries)
     except Exception as e:
+        if "credentials.json" in str(e).lower() or isinstance(e, FileNotFoundError):
+            events = _load_local_events()
+            if not events:
+                return "You have no upcoming events."
+            recent = events[-limit:]
+            summaries = [f"{ev.get('summary', 'Untitled')} at {ev.get('start_time', '')}" for ev in recent]
+            return "Your upcoming events: " + "; ".join(summaries)
         return f"I couldn't read your calendar right now: {e}"
 
 
@@ -104,16 +104,16 @@ def create_event(summary: str, start_time: str, end_time: str, description: str 
         }
         service.events().insert(calendarId="primary", body=event_body).execute()
         return f"Scheduled '{clean_summary}' starting {start_time} on Google Calendar{todo_note}."
-    except FileNotFoundError:
-        events = _load_local_events()
-        events.append({
-            "summary": clean_summary,
-            "start_time": start_time,
-            "end_time": end_time,
-            "description": description,
-            "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
-        })
-        _save_local_events(events)
-        return f"Scheduled '{clean_summary}' starting {start_time}{todo_note}."
     except Exception as e:
+        if "credentials.json" in str(e).lower() or isinstance(e, FileNotFoundError):
+            events = _load_local_events()
+            events.append({
+                "summary": clean_summary,
+                "start_time": start_time,
+                "end_time": end_time,
+                "description": description,
+                "created_at": datetime.datetime.now().isoformat(timespec="seconds"),
+            })
+            _save_local_events(events)
+            return f"Scheduled '{clean_summary}' starting {start_time}{todo_note}."
         return f"I couldn't schedule that event: {e}"
