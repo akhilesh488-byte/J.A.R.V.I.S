@@ -881,6 +881,14 @@ def api_face_lock():
     return jsonify({"ok": True, "unlocked": False})
 
 
+@app.route("/api/face/camera-stop", methods=["POST"])
+def api_face_camera_stop():
+    mgr = _get_web_face_sec()
+    if not _read_security_state():
+        mgr.stop()
+    return jsonify({"ok": True, "camera_active": bool(mgr.running)})
+
+
 @app.route("/api/face/feed")
 def api_face_feed():
     mgr = _get_web_face_sec()
@@ -888,7 +896,7 @@ def api_face_feed():
         mgr.start()
 
     def _gen():
-        while True:
+        while mgr.running:
             jpg = mgr.get_latest_jpeg()
             if jpg is not None:
                 yield (

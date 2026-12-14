@@ -1058,6 +1058,8 @@ function waitForFaceUnlock(onUnlocked){
     if(d && d.unlocked){
       clearInterval(_facePollTimer);
       _facePollTimer=null;
+      await fetch('/api/face/camera-stop',{method:'POST'}).catch(()=>{});
+      await refreshFaceStatus();
       addMsg({type:'face',text:`Face verified: ${d.authorized_owner}. Access granted.`});
       if(typeof onUnlocked==='function') onUnlocked();
     }
