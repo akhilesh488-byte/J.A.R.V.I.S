@@ -137,7 +137,8 @@ def manage_browser(action: str, query: Optional[str] = None, **kwargs) -> str:
                 song_part = re.sub(r"\b(?:on\s+youtube|youtube|video|play)\b", "", song_part, flags=re.I).strip()
                 if song_part:
                     return play_music(song_part, platform="youtube")
-            if url.startswith(("search/", "search?")) or " " in url or "." not in url.split("/")[0]:
+            host_part = re.sub(r"^https?://", "", url, flags=re.I).split("/")[0]
+            if url.startswith(("search/", "search?")) or " " in url or "." not in host_part:
                 q_clean = urllib.parse.unquote_plus(re.sub(r"^search/?\?q=", "", url, flags=re.I))
                 webbrowser.open(f"https://www.google.com/search?q={urllib.parse.quote(q_clean)}")
                 return f"Searching for {q_clean}."

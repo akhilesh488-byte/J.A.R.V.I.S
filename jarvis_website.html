@@ -1049,7 +1049,8 @@ async function openFaceCamera(){
 }
 async function lockFaceAuth(){
   await fetch('/api/face/lock',{method:'POST'}).catch(()=>{});
-  refreshFaceStatus();
+  await openFaceCamera();
+  waitForFaceUnlock();
 }
 function waitForFaceUnlock(onUnlocked){
   if(_facePollTimer) clearInterval(_facePollTimer);

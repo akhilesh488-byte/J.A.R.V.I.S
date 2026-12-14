@@ -90,6 +90,8 @@ class FaceSecurityManager:
         self._last_snapshot_ts: float = 0.0
         self._current_user: str = "None"
         self._unlocked_ever: bool = False
+        self._unlock_hits: int = 0
+        self._cam_start_ts: float = 0.0
         self._latest_jpeg: Optional[bytes] = None
         self._security_mode_active: bool = self._read_security_state_file()
 
@@ -172,6 +174,11 @@ class FaceSecurityManager:
             self.face_cascade = cv2.CascadeClassifier(
                 cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
             )
+            with self._lock:
+                self._cam_start_ts = time.time()
+                self._unlock_hits = 0
+                self._recog_cache.clear()
+                self._latest_jpeg = None
             self.running = True
             self._thread = threading.Thread(
                 target=self._loop, daemon=True, name="FaceSecurityManager"
@@ -311,8 +318,11 @@ class FaceSecurityManager:
     def reset_unlock(self) -> None:
         with self._lock:
             self._unlocked_ever = False
+            self._unlock_hits = 0
             self.last_owner_seen_ts = 0.0
             self._current_user = "None"
+            self._recog_cache.clear()
+            self._latest_jpeg = None
 
     def get_latest_jpeg(self) -> Optional[bytes]:
         with self._lock:
@@ -452,9 +462,12 @@ class FaceSecurityManager:
                 self._recog_cache = names
                 if any(n.strip().lower() == owner_lower for n in names if n != _UNKNOWN_LABEL):
                     self.last_owner_seen_ts = now
-                    self._unlocked_ever = True
+                    self._unlock_hits += 1
                     self._current_user = config.AUTHORIZED_OWNER
+                    if self._unlock_hits >= 2 and (now - self._cam_start_ts) >= 1.5:
+                        self._unlocked_ever = True
                 else:
+                    self._unlock_hits = 0
                     known = [n for n in names if n != _UNKNOWN_LABEL]
                     self._current_user = known[0] if known else (_UNKNOWN_LABEL if names else "None")
 
@@ -552,8 +565,9 @@ class FaceSecurityManager:
                 self._last_n_counts.append(len(faces))
 
                 if len(faces) > 0:
-                    if not self._recog_cache or (self._frame_no % self._RECOG_EVERY_N == 0):
-                        if (not self.auto_stop_when_security_off) or self.is_security_mode_active():
+                    recog_interval = 10 if not self.is_face_unlocked() else self._RECOG_EVERY_N
+                    if not self._recog_cache or (self._frame_no % recog_interval == 0):
+                        if (not self.auto_stop_when_security_off) or self.is_security_mode_active() or not self.is_face_unlocked():
                             self._trigger_recognition(frame, faces)
                 else:
                     with self._lock:

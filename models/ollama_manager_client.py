@@ -7,6 +7,7 @@ mock execution for benchmarks, and optional escalation cascade to cloud models.
 import json
 import logging
 import os
+import re
 import sys
 import time
 import urllib.error

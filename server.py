@@ -876,7 +876,8 @@ def api_face_unlock_start():
 def api_face_lock():
     mgr = _get_web_face_sec()
     mgr.reset_unlock()
-    return jsonify({"ok": True, "unlocked": False})
+    mgr.start()
+    return jsonify({"ok": True, "unlocked": False, "camera_active": bool(mgr.running)})
 
 
 @app.route("/api/face/camera-stop", methods=["POST"])
@@ -974,6 +975,11 @@ def pda_logo():
 
 @app.route("/")
 def index():
+    if os.environ.get("JARVIS_SKIP_WEB_AUTH", "0") != "1":
+        with _proc_lock:
+            subproc_running = _proc is not None and _proc.poll() is None
+        if not subproc_running:
+            _get_web_face_sec().reset_unlock()
     if os.path.exists(WEBSITE_HTML):
         with open(WEBSITE_HTML, "r", encoding="utf-8") as f:
             return Response(f.read(), mimetype="text/html; charset=utf-8")
