@@ -34,6 +34,7 @@ import psutil
 os.environ["COQUI_TOS_AGREED"] = "1"
 os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
+os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
 
 try:
     import pyautogui
@@ -271,7 +272,8 @@ class VoiceSynthesizer:
         self.reference_wav = reference_wav
         self.output_wav = output_wav
         self.tts = None
-        self.device = "cuda"
+        self.device = "cpu"
+        self.active_backend = "SAPI5 / pyttsx3"
         self._lock = threading.Lock()
         self._playback_queue = queue.Queue()
         self._worker_thread = None
@@ -279,18 +281,118 @@ class VoiceSynthesizer:
         self._ensure_playback_worker()
         self._init_xtts()
 
-    def _init_xtts(self) -> None:
+    @staticmethod
+    def _probe_cuda_kernel() -> tuple[bool, str]:
+        """Verify CUDA is available and can execute a real tensor kernel."""
         try:
             import torch
-            from TTS.api import TTS
-
-            self.device = "cuda" if torch.cuda.is_available() else "cpu"
-            log_status(f"Loading Coqui XTTS v2 on {self.device.upper()}...")
-            self.tts = TTS("tts_models/multilingual/multi-dataset/xtts_v2").to(self.device)
-            log_status("XTTS v2 voice cloning initialized.")
+            if not torch.cuda.is_available():
+                return False, "CUDA not available"
+            gpu_name = torch.cuda.get_device_name(0)
+            val = (torch.ones(4, device="cuda") * 2)[0].item()
+            if val != 2.0:
+                return False, f"Unexpected CUDA kernel result: {val}"
+            return True, gpu_name
         except Exception as e:
-            log_status(f"XTTS v2 warning ({e}). Windows system voice will serve as fallback.")
+            return False, str(e)
+
+    def _warmup_xtts(self, tts_obj) -> None:
+        speaker_ref = self.reference_wav if os.path.exists(self.reference_wav) else "jarvis_sample.wav"
+        if not os.path.exists(speaker_ref):
+            return
+        warmup_wav = os.path.join(tempfile.gettempdir(), f"jarvis_xtts_warmup_{os.getpid()}.wav")
+        try:
+            tts_obj.tts_to_file(
+                text="Ready.",
+                speaker_wav=speaker_ref,
+                language="en",
+                file_path=warmup_wav,
+            )
+        finally:
+            if os.path.exists(warmup_wav):
+                try:
+                    os.remove(warmup_wav)
+                except Exception:
+                    pass
+
+    @staticmethod
+    def _ensure_torchaudio_compat() -> None:
+        """
+        PyTorch 2.9+ routes torchaudio.load() through torchcodec/FFmpeg DLLs.
+        If that fails on Windows without FFmpeg shared DLLs, fall back cleanly
+        to soundfile so XTTS v2 speaker-reference loading works everywhere.
+        """
+        try:
+            import torch
+            import torchaudio
+            import soundfile as sf
+
+            if getattr(torchaudio.load, "_jarvis_compat_wrapped", False):
+                return
+
+            orig_load = torchaudio.load
+
+            def _compat_load(uri, *args, **kwargs):
+                try:
+                    return orig_load(uri, *args, **kwargs)
+                except Exception:
+                    data, sr = sf.read(str(uri), dtype="float32", always_2d=True)
+                    return torch.from_numpy(data.T.copy()), sr
+
+            _compat_load._jarvis_compat_wrapped = True
+            torchaudio.load = _compat_load
+        except Exception:
+            pass
+
+    def _init_xtts(self) -> None:
+        os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
+        self._ensure_torchaudio_compat()
+        try:
+            from TTS.api import TTS
+        except Exception as e:
+            log_status(f"[TTS] Coqui TTS unavailable ({e}).")
             self.tts = None
+            self.device = "cpu"
+            self.active_backend = "Windows SAPI5 / pyttsx3"
+            log_status(f"[TTS] Active backend: {self.active_backend}")
+            return
+
+        # Tier 1: CUDA XTTS v2 (with real kernel probe + warmup)
+        cuda_ok, cuda_info = self._probe_cuda_kernel()
+        if cuda_ok:
+            try:
+                log_status(f"Loading Coqui XTTS v2 on CUDA ({cuda_info})...")
+                tts_cuda = TTS("tts_models/multilingual/multi-dataset/xtts_v2").to("cuda")
+                self._warmup_xtts(tts_cuda)
+                self.tts = tts_cuda
+                self.device = "cuda"
+                self.active_backend = f"XTTS v2 (CUDA - {cuda_info})"
+                log_status(f"[TTS] Active backend: {self.active_backend}")
+                return
+            except Exception as e:
+                log_status(f"[TTS] CUDA XTTS v2 failed ({e}); falling back to CPU XTTS v2...")
+                self.tts = None
+        else:
+            log_status(f"[TTS] CUDA probe skipped/failed ({cuda_info}); trying CPU XTTS v2...")
+
+        # Tier 2: CPU XTTS v2 (keeps real cloned J.A.R.V.I.S. voice)
+        try:
+            log_status("Loading Coqui XTTS v2 on CPU...")
+            tts_cpu = TTS("tts_models/multilingual/multi-dataset/xtts_v2").to("cpu")
+            self._warmup_xtts(tts_cpu)
+            self.tts = tts_cpu
+            self.device = "cpu"
+            self.active_backend = "XTTS v2 (CPU)"
+            log_status(f"[TTS] Active backend: {self.active_backend}")
+            return
+        except Exception as e:
+            log_status(f"[TTS] CPU XTTS v2 failed ({e}); falling back to system voice.")
+
+        # Tier 3: Windows SAPI5 / pyttsx3
+        self.tts = None
+        self.device = "cpu"
+        self.active_backend = "Windows SAPI5 / pyttsx3"
+        log_status(f"[TTS] Active backend: {self.active_backend}")
 
     def _ensure_playback_worker(self) -> None:
         if self._worker_thread is None or not self._worker_thread.is_alive():
