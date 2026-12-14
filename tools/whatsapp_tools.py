@@ -106,16 +106,25 @@ def _resolve_phone(recipient: str) -> Optional[str]:
     key = raw.lower()
     matched = contacts.get(key)
 
-    # Fuzzy match (also handle Whisper splitting names with spaces, e.g. 'malika arjun' -> 'mallikarjun')
+    # Fuzzy + phonetic match (handles Whisper typos like 'cenavir' -> 'channaveer', 'malika arjun' -> 'mallikarjun')
     if not matched and contacts:
-        close = difflib.get_close_matches(key, list(contacts.keys()), n=1, cutoff=0.72)
+        close = difflib.get_close_matches(key, list(contacts.keys()), n=1, cutoff=0.58)
         if close:
             matched = contacts[close[0]]
         else:
             no_space_map = {k.replace(" ", ""): v for k, v in contacts.items()}
-            close_ns = difflib.get_close_matches(key.replace(" ", ""), list(no_space_map.keys()), n=1, cutoff=0.72)
+            close_ns = difflib.get_close_matches(key.replace(" ", ""), list(no_space_map.keys()), n=1, cutoff=0.58)
             if close_ns:
                 matched = no_space_map[close_ns[0]]
+            else:
+                # Consonant skeleton match (drops vowels + repeated letters)
+                def _skel(s: str) -> str:
+                    c = re.sub(r"[aeiouh\s\W_]+", "", s.lower())
+                    return re.sub(r"(.)\1+", r"\1", c)
+                skel_map = {_skel(k): v for k, v in contacts.items() if _skel(k)}
+                close_sk = difflib.get_close_matches(_skel(key), list(skel_map.keys()), n=1, cutoff=0.65)
+                if close_sk:
+                    matched = skel_map[close_sk[0]]
 
     candidate = matched if matched else raw
     digits = re.sub(r"\D", "", candidate)
