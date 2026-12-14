@@ -24,7 +24,6 @@ Servo servo6;     // pin 6 (neck)
 
 const unsigned long stepDelay = 20;     // ms per 1-degree tick
 const unsigned long thinkHoldMs = 400;  // ms to hold each side during 'T'
-const int lidThink = 70;                // subtle squint during thinking (within [40..90])
 const unsigned long blinkOpenWaitMs = 3000;   // ms to stay open between blinks
 const unsigned long blinkCloseHoldMs = 1000;  // ms to stay closed during blink
 
@@ -109,7 +108,7 @@ void handleSerialLine(const char* line) {
     } else if (cmd == 'T') {
       isAwake = true;
       animState = STATE_THINK_LEFT;
-      targetLid = lidThink;
+      targetLid = lidOpen;
       targetEye = eyeLeft;
       blinkStage = BLINK_WAIT_OPEN;
       Serial.println(F("[UNO] CMD: T (Thinking)"));
@@ -214,12 +213,11 @@ void updateStateTransitions() {
       if (now - thinkHoldStart >= thinkHoldMs) {
         animState = STATE_THINK_CENTER;
         targetEye = eyeCenter;
-        targetLid = lidOpen;
       }
       break;
 
     case STATE_THINK_CENTER:
-      if (eyePos == eyeCenter && lidPos == lidOpen) {
+      if (eyePos == eyeCenter) {
         animState = STATE_IDLE;
         blinkStage = BLINK_WAIT_OPEN;
         blinkTimerStart = now;
