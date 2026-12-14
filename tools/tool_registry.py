@@ -236,6 +236,33 @@ TOOL_SCHEMAS = [
             "required": ["content"],
         },
     },
+    {
+        "name": "save_contact",
+        "description": "Save a contact's name and phone number for WhatsApp messaging.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "Contact name, e.g. 'Mom' or 'Rahul'"},
+                "phone_number": {"type": "string", "description": "Phone number with or without country code"},
+            },
+            "required": ["name", "phone_number"],
+        },
+    },
+    {
+        "name": "start_notepad_dictation",
+        "description": "Open or focus Notepad and start live voice-to-Notepad dictation mode.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "stop_notepad_dictation",
+        "description": "Stop live Notepad dictation mode.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "close_notepad",
+        "description": "Close the open Windows Notepad window cleanly.",
+        "input_schema": {"type": "object", "properties": {}},
+    },
 ]
 
 # Exact typed signatures and metadata for tool validation
@@ -351,6 +378,26 @@ TOOL_SIGNATURES: Dict[str, Dict[str, Any]] = {
         "required": ["content"],
         "optional": [],
         "types": {"content": str},
+    },
+    "save_contact": {
+        "required": ["name", "phone_number"],
+        "optional": [],
+        "types": {"name": str, "phone_number": str},
+    },
+    "start_notepad_dictation": {
+        "required": [],
+        "optional": [],
+        "types": {},
+    },
+    "stop_notepad_dictation": {
+        "required": [],
+        "optional": [],
+        "types": {},
+    },
+    "close_notepad": {
+        "required": [],
+        "optional": [],
+        "types": {},
     },
 }
 
@@ -525,4 +572,8 @@ def build_dispatch_table(speak_fn=None, mock=None):
         "control_security_mode": lambda action: security_tools.control_security_mode(action),
         "get_system_telemetry": lambda: system_tools.get_system_telemetry(),
         "write_in_notepad": lambda content: system_tools.write_in_notepad(content),
+        "save_contact": lambda name, phone_number: whatsapp_tools.save_contact(name, phone_number),
+        "start_notepad_dictation": lambda: system_tools.start_notepad_dictation(),
+        "stop_notepad_dictation": lambda: system_tools.stop_notepad_dictation(),
+        "close_notepad": lambda: system_tools.close_notepad(),
     }

@@ -903,6 +903,33 @@ def log_live_interaction(
         log_status(f"Interaction logging warning: {e}")
 
 
+def process_stt_utterance(transcript: str, route_fn=None) -> str:
+    """
+    Process a Faster-Whisper transcript.
+    When notepad_dictation_active is True:
+      - If transcript starts with 'Hey Jarvis' or 'Jarvis', exit dictation and forward to Ollama.
+      - Otherwise bypass Ollama and type directly into Notepad.
+    """
+    from tools import system_tools
+
+    text = (transcript or "").strip()
+    if not text:
+        return "empty"
+
+    router = route_fn or JarvisPersonalityRouter.execute
+    if system_tools.is_notepad_dictation_active():
+        if system_tools.is_dictation_escape_phrase(text):
+            system_tools.set_notepad_dictation_active(False)
+            log_status(f"Dictation escape detected: '{text}' -> routing to Ollama")
+            router(text)
+            return "escaped"
+        system_tools.type_into_notepad(text)
+        return "dictated"
+
+    router(text)
+    return "routed"
+
+
 # ---------------------------------------------------------------------------
 # 7. DUAL ACTIVATION: Porcupine Wake Word ('Jarvis') + Global Hotkey ('F2')
 # ---------------------------------------------------------------------------
@@ -943,11 +970,22 @@ class DualActivationManager:
             if command and command.strip():
                 eye_controller.send_thinking()
 
-            # Execute through deterministic router
+            # Execute through unified Ollama router
             t_exec = time.time()
-            JarvisPersonalityRouter.execute(command)
+            process_stt_utterance(command)
             exec_ms = (time.time() - t_exec) * 1000
             total_ms = (time.time() - t_session_start) * 1000
+
+            # Live Notepad dictation loop (stays active until 'Hey Jarvis'/'Jarvis' or stop tool)
+            from tools import system_tools
+            while system_tools.is_notepad_dictation_active() and not self._stop_event.is_set():
+                log_status("Dictation active — listening for speech (say 'Hey Jarvis ...' to exit)...")
+                dict_text = listen_and_transcribe(duration=6.0)
+                if not dict_text or not dict_text.strip():
+                    continue
+                outcome = process_stt_utterance(dict_text)
+                if outcome == "escaped":
+                    break
 
             # Record interaction to results/live_interactions.csv
             log_live_interaction(

@@ -98,6 +98,10 @@ class TestRegistryParity(unittest.TestCase):
             "control_security_mode",
             "get_system_telemetry",
             "write_in_notepad",
+            "save_contact",
+            "start_notepad_dictation",
+            "stop_notepad_dictation",
+            "close_notepad",
         }
         schema_names = {t["name"] for t in TOOL_SCHEMAS}
         sig_names = set(TOOL_SIGNATURES.keys())

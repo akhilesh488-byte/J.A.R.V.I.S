@@ -8,9 +8,11 @@ whether you're on Windows, X11, or Wayland.
 
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -346,4 +348,129 @@ def write_in_notepad(content: str) -> str:
         return "I've written that into Notepad for you, sir."
     except Exception as e:
         return f"Unable to write to Notepad: {e}"
+
+
+# ---------------------------------------------------------------------------
+# LIVE NOTEPAD DICTATION STATE & HELPERS
+# ---------------------------------------------------------------------------
+notepad_dictation_active = False
+_ESCAPE_WAKE_RE = re.compile(r"^[\s,.;:!?'\"]*(?:hey\s+)?jarvis\b", re.I)
+
+
+def is_notepad_dictation_active() -> bool:
+    return notepad_dictation_active
+
+
+def set_notepad_dictation_active(active: bool) -> bool:
+    global notepad_dictation_active
+    notepad_dictation_active = bool(active)
+    return notepad_dictation_active
+
+
+def is_dictation_escape_phrase(text: str) -> bool:
+    """Return True if the transcript starts with 'Hey Jarvis' or 'Jarvis' (ignoring leading punctuation)."""
+    return bool(_ESCAPE_WAKE_RE.match(text or ""))
+
+
+def _is_notepad_running() -> bool:
+    if sys.platform != "win32":
+        return False
+    try:
+        out = subprocess.check_output(
+            ["tasklist", "/FI", "IMAGENAME eq notepad.exe"],
+            text=True,
+            timeout=2.0,
+        )
+        return "notepad.exe" in out.lower()
+    except Exception:
+        return False
+
+
+def _focus_notepad_window() -> bool:
+    if sys.platform != "win32":
+        return False
+    try:
+        import pygetwindow as gw
+        wins = [w for w in gw.getWindowsWithTitle("Notepad") if w.title]
+        if wins:
+            win = wins[0]
+            try:
+                if win.isMinimized:
+                    win.restore()
+                win.activate()
+            except Exception:
+                pass
+            return True
+    except Exception:
+        pass
+    try:
+        subprocess.run(
+            [
+                "powershell", "-NoProfile", "-Command",
+                "$wshell = New-Object -ComObject wscript.shell; $wshell.AppActivate('Notepad') | Out-Null",
+            ],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2.0,
+        )
+        return True
+    except Exception:
+        return False
+
+
+def start_notepad_dictation() -> str:
+    """Open or focus Notepad and enable live voice-to-Notepad dictation mode."""
+    if sys.platform == "win32" and not _is_notepad_running():
+        subprocess.Popen(["notepad.exe"])
+        time.sleep(0.8)
+    _focus_notepad_window()
+    set_notepad_dictation_active(True)
+    return "Ready, start speaking."
+
+
+def stop_notepad_dictation() -> str:
+    """Exit live Notepad dictation mode."""
+    set_notepad_dictation_active(False)
+    return "Done writing."
+
+
+def close_notepad() -> str:
+    """Exit dictation mode (if active) and close the Notepad window cleanly."""
+    set_notepad_dictation_active(False)
+    if sys.platform == "win32":
+        try:
+            subprocess.run(
+                [
+                    "powershell", "-NoProfile", "-Command",
+                    "Get-Process notepad -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null }",
+                ],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=3.0,
+            )
+            return "Closed Notepad, sir."
+        except Exception as e:
+            return f"Unable to close Notepad: {e}"
+    return "Closed Notepad, sir."
+
+
+def type_into_notepad(text: str) -> bool:
+    """Type spoken dictation directly into the focused Notepad window."""
+    raw = (text or "").strip()
+    if not raw:
+        return False
+
+    _focus_notepad_window()
+    cleaned_cmd = re.sub(r"[.!?,]+$", "", raw.lower()).strip()
+    try:
+        import pyautogui
+        if cleaned_cmd in ("new line", "next line"):
+            pyautogui.press("enter")
+        else:
+            pyautogui.write(raw + " ", interval=0.01)
+        return True
+    except Exception:
+        return False
 

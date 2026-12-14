@@ -1,5 +1,6 @@
-"""WhatsApp messaging tool via WhatsApp Desktop protocol / WhatsApp Web."""
+"""WhatsApp messaging and contact management via WhatsApp Desktop / WhatsApp Web."""
 
+import difflib
 import json
 import os
 import re
@@ -26,15 +27,56 @@ def _load_contacts() -> dict:
         return {}
 
 
+def _save_contacts(contacts: dict) -> None:
+    os.makedirs(os.path.dirname(CONTACTS_FILE), exist_ok=True)
+    tmp = f"{CONTACTS_FILE}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(contacts, f, indent=2)
+    os.replace(tmp, CONTACTS_FILE)
+
+
+def normalize_phone_number(phone_number: str) -> Optional[str]:
+    """Strip formatting and normalize 10-digit numbers to +91XXXXXXXXXX."""
+    digits = re.sub(r"\D", "", str(phone_number or ""))
+    if len(digits) == 10:
+        return f"+91{digits}"
+    if len(digits) >= 11:
+        return f"+{digits}"
+    return None
+
+
+def save_contact(name: str, phone_number: str) -> str:
+    """Save a contact name and normalized phone number to data/contacts.json."""
+    clean_name = (name or "").strip().lower()
+    if not clean_name:
+        return "Please provide a contact name to save, sir."
+
+    normalized = normalize_phone_number(phone_number)
+    if not normalized:
+        return f"That doesn't look like a valid phone number for {name.strip()}, sir."
+
+    contacts = _load_contacts()
+    contacts[clean_name] = normalized
+    _save_contacts(contacts)
+    return f"Saved {name.strip()}'s number as {normalized}, sir."
+
+
 def _resolve_phone(recipient: str) -> Optional[str]:
     raw = (recipient or "").strip()
     if not raw:
         return None
 
     contacts = _load_contacts()
-    matched = contacts.get(raw.lower())
-    candidate = matched if matched else raw
+    key = raw.lower()
+    matched = contacts.get(key)
 
+    # Fuzzy match for minor Faster-Whisper transcription typos
+    if not matched and contacts:
+        close = difflib.get_close_matches(key, list(contacts.keys()), n=1, cutoff=0.75)
+        if close:
+            matched = contacts[close[0]]
+
+    candidate = matched if matched else raw
     digits = re.sub(r"\D", "", candidate)
     if len(digits) == 10:
         return f"91{digits}"
@@ -54,8 +96,7 @@ def send_whatsapp_message(message: str, contact: Optional[str] = None, recipient
     phone = _resolve_phone(target)
     if not phone:
         return (
-            f"I don't have a phone number saved for {target}. "
-            f"Please add them to data/contacts.json or give me their phone number, sir."
+            f"I don't have {target}'s number saved yet. What is their phone number?"
         )
 
     encoded_msg = urllib.parse.quote(str(message).strip())

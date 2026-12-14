@@ -151,6 +151,51 @@ class TestDemoFeatures(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.get_json(), [])
 
+    def test_whatsapp_save_contact_and_fuzzy_lookup(self):
+        from tools import whatsapp_tools
+
+        orig_contacts = whatsapp_tools.CONTACTS_FILE
+        whatsapp_tools.CONTACTS_FILE = os.path.join(self.tmp, "contacts.json")
+        try:
+            msg = whatsapp_tools.save_contact("Mom", "98765-43210")
+            self.assertIn("+919876543210", msg)
+            self.assertTrue(os.path.exists(whatsapp_tools.CONTACTS_FILE))
+
+            # Exact + fuzzy ASR typo lookup
+            self.assertEqual(whatsapp_tools._resolve_phone("mom"), "919876543210")
+            self.assertEqual(whatsapp_tools._resolve_phone("momm"), "919876543210")
+
+            # Unknown contact returns natural prompt for Ollama to ask user
+            missing_reply = whatsapp_tools.send_whatsapp_message("Hello", contact="Rahul")
+            self.assertIn("I don't have Rahul's number saved yet", missing_reply)
+        finally:
+            whatsapp_tools.CONTACTS_FILE = orig_contacts
+
+    def test_live_notepad_dictation_and_hey_jarvis_escape(self):
+        from tools import system_tools
+        import jarvis_local
+
+        routed = []
+        typed = []
+        system_tools.set_notepad_dictation_active(True)
+        try:
+            with patch.object(system_tools, "type_into_notepad", side_effect=lambda t: typed.append(t) or True):
+                # Normal speech bypasses Ollama and types into Notepad
+                out1 = jarvis_local.process_stt_utterance("Hello world this is a test", route_fn=routed.append)
+                self.assertEqual(out1, "dictated")
+                self.assertEqual(typed, ["Hello world this is a test"])
+                self.assertEqual(routed, [])
+                self.assertTrue(system_tools.is_notepad_dictation_active())
+
+                # Wake word (even with leading punctuation) exits dictation & routes to Ollama
+                out2 = jarvis_local.process_stt_utterance(", Hey Jarvis, close the notepad", route_fn=routed.append)
+                self.assertEqual(out2, "escaped")
+                self.assertFalse(system_tools.is_notepad_dictation_active())
+                self.assertEqual(routed, [", Hey Jarvis, close the notepad"])
+                self.assertEqual(len(typed), 1)  # escape phrase was NOT typed
+        finally:
+            system_tools.set_notepad_dictation_active(False)
+
 
 if __name__ == "__main__":
     unittest.main()

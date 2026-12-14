@@ -20,3 +20,7 @@ find_object_location(query_obj: str) - Find where a remembered physical item/obj
 control_security_mode(action: str) - Control camera security surveillance ("enable", "disable", "status", or "logs")
 get_system_telemetry() - Get live CPU, RAM, and GPU temperature telemetry
 write_in_notepad(content: str) - Write text into a Notepad document and open it
+save_contact(name: str, phone_number: str) - Save a contact's name and phone number for WhatsApp
+start_notepad_dictation() - Open/focus Notepad and start live voice dictation into Notepad
+stop_notepad_dictation() - Stop live Notepad dictation mode
+close_notepad() - Close the open Notepad window cleanly
