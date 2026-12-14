@@ -180,20 +180,38 @@ def send_whatsapp_message(message: str, contact: Optional[str] = None, recipient
     try:
         if sys.platform == "win32":
             os.startfile(desktop_uri)
-            # Wait up to 5s for WhatsApp window to appear, then 1.5s for text box to populate
-            deadline = time.time() + 5.0
+            # Wait for WhatsApp window to appear and populate the chat input box
+            deadline = time.time() + 6.0
             while time.time() < deadline:
                 if _focus_whatsapp_window():
                     break
                 time.sleep(0.4)
-            time.sleep(1.5)
+            time.sleep(2.5)
             _focus_whatsapp_window()
             try:
                 import pyautogui
+                import pygetwindow as gw
+                wins = [w for w in gw.getWindowsWithTitle("WhatsApp") if w.title and w.width > 200]
+                if wins:
+                    w = wins[0]
+                    # Click the message input box near bottom-center to force foreground focus
+                    pyautogui.click(w.left + int(w.width * 0.55), w.top + w.height - 42)
+                    time.sleep(0.3)
                 pyautogui.press("enter")
                 time.sleep(0.3)
             except Exception:
-                pass
+                import subprocess
+                subprocess.run(
+                    [
+                        "powershell", "-NoProfile", "-Command",
+                        "$wshell = New-Object -ComObject wscript.shell; "
+                        "if ($wshell.AppActivate('WhatsApp')) { Start-Sleep -Milliseconds 300; $wshell.SendKeys('{ENTER}') }",
+                    ],
+                    check=False,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=3.0,
+                )
             return f"WhatsApp message sent to {target}."
     except Exception:
         pass
