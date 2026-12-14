@@ -13,6 +13,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -182,6 +183,98 @@ def _check_ollama() -> tuple[bool, list[str]]:
     except Exception:
         pass
     return False, []
+
+
+def _find_ollama_bin() -> str | None:
+    found = shutil.which("ollama")
+    if found:
+        return found
+    for p in (
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\Ollama\ollama.exe"),
+        os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Links\ollama.exe"),
+        r"C:\Program Files\Ollama\ollama.exe",
+    ):
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def _ensure_ollama_running_and_warm() -> None:
+    """Start Ollama serve if offline and pre-load jarvis-3b into VRAM (keep_alive=-1)."""
+    host = (
+        os.environ.get("OLLAMA_BASE_URL")
+        or os.environ.get("OLLAMA_HOST")
+        or "http://localhost:11434"
+    ).rstrip("/")
+    model = os.environ.get("LOCAL_LLM_MODEL") or os.environ.get("OLLAMA_MODEL", "jarvis-3b")
+
+    online, _ = _check_ollama()
+    if not online:
+        ollama_bin = _find_ollama_bin()
+        if ollama_bin:
+            env = {**os.environ}
+            if not env.get("OLLAMA_MODELS") and os.path.isdir(r"D:\OllamaModels"):
+                env["OLLAMA_MODELS"] = r"D:\OllamaModels"
+            print(f"[STARTUP] Starting Ollama server ({ollama_bin})...", flush=True)
+            try:
+                creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                subprocess.Popen(
+                    [ollama_bin, "serve"],
+                    env=env,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=creation_flags,
+                )
+                for _ in range(25):
+                    time.sleep(0.4)
+                    online, _ = _check_ollama()
+                    if online:
+                        break
+            except Exception as e:
+                print(f"[STARTUP] Could not start Ollama: {e}", flush=True)
+
+    if not online:
+        print("[STARTUP] Ollama is offline; AI chat will fall back until Ollama starts.", flush=True)
+        return
+
+    print(f"[STARTUP] Pre-warming {model} in Ollama VRAM...", flush=True)
+    try:
+        payload = json.dumps({
+            "model": model,
+            "messages": [{"role": "user", "content": "ping"}],
+            "stream": False,
+            "keep_alive": -1,
+            "options": {"num_predict": 1, "temperature": 0.0},
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            f"{host}/api/chat",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            if resp.status == 200:
+                print(f"[STARTUP] Ollama {model} warm and ready.", flush=True)
+                _safe_put({"type": "status", "text": f"Ollama {model} pre-warmed and ready."})
+    except Exception as e:
+        print(f"[STARTUP] Ollama warmup warning: {e}", flush=True)
+
+
+def _prewarm_all() -> None:
+    """Initialize Arduino eyes, Ollama jarvis-3b, and XTTS v2 in parallel at server boot."""
+    print("[STARTUP] Initializing Arduino eyes, Ollama LLM, and XTTS v2 voice...", flush=True)
+    _init_web_eye_ctrl()
+
+    t_llm = threading.Thread(target=_ensure_ollama_running_and_warm, daemon=True, name="WarmOllama")
+    t_tts = threading.Thread(
+        target=lambda: _get_web_voice_synth(),
+        daemon=True,
+        name="WarmXTTS",
+    )
+    t_llm.start()
+    t_tts.start()
+    t_llm.join(timeout=65)
+    t_tts.join(timeout=65)
+    print("[STARTUP] All systems initialized and ready.", flush=True)
 
 
 def _get_telemetry() -> dict:
@@ -797,10 +890,10 @@ if __name__ == "__main__":
     print("=" * 64 + "\n")
 
     atexit.register(_release_web_eye_ctrl)
-    _init_web_eye_ctrl()
+    _prewarm_all()
 
     def _open():
-        time.sleep(1.2)
+        time.sleep(0.8)
         webbrowser.open("http://localhost:5000")
 
     threading.Thread(target=_open, daemon=True).start()
