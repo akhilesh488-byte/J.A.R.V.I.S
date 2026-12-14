@@ -65,6 +65,7 @@ save_contact(name: str, phone_number: str) - Save a contact's name and phone num
 start_notepad_dictation() - Open/focus Notepad and start live voice dictation into Notepad
 stop_notepad_dictation() - Stop live Notepad dictation mode
 close_notepad() - Close the open Notepad window cleanly
+play_music(song: str, platform: str = "spotify") - Play a song on Spotify or YouTube
 """
 
 FIXED_APOLOGY = "I apologize, but I am unable to process that request."
@@ -549,6 +550,24 @@ class OllamaManagerClient:
             else:
                 # Regular spoken/text reply
                 final_reply = content
+                # Guard: if 3B model didn't call play_music for an explicit play song request
+                u_low = user_input.lower()
+                if tool_called is None and not config.BENCHMARK_MODE:
+                    m_play = re.search(r"\bplay\s+(.+?)(?:\s+on\s+(spotify|youtube))?\s*[.?!]*$", u_low)
+                    if m_play and ("spotify" in u_low or "youtube" in u_low or "song" in u_low):
+                        song_q = m_play.group(1).strip()
+                        plat_q = m_play.group(2) or ("youtube" if "youtube" in u_low else "spotify")
+                        try:
+                            if dispatch_table is not None and "play_music" in dispatch_table:
+                                final_reply = str(dispatch_table["play_music"](song=song_q, platform=plat_q))
+                            else:
+                                from tools.system_tools import play_music
+                                final_reply = str(play_music(song_q, platform=plat_q))
+                            tool_called = "play_music"
+                            tool_args = {"song": song_q, "platform": plat_q}
+                        except Exception:
+                            pass
+
                 # Guard: if 3B model answered a security/surveillance command without calling the tool, sync state
                 u_low = user_input.lower()
                 if tool_called is None and not config.BENCHMARK_MODE and any(

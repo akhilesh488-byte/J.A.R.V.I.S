@@ -122,8 +122,25 @@ def manage_browser(action: str, query: Optional[str] = None, **kwargs) -> str:
         return f"Searching for {query}."
     elif act_lower == "open_url":
         try:
+            import urllib.parse
             import webbrowser
-            url = str(query)
+            url = str(query or "").strip()
+            low = url.lower()
+            # Guard: if model passed a song request or relative search path like 'search/?q=...', handle properly
+            if "spotify" in low:
+                song_part = urllib.parse.unquote_plus(re.sub(r"^search/?\?q=", "", url, flags=re.I))
+                song_part = re.sub(r"\b(?:on\s+spotify|spotify|song|play)\b", "", song_part, flags=re.I).strip()
+                if song_part:
+                    return play_music(song_part, platform="spotify")
+            if "youtube" in low and ("search" in low or " " in url):
+                song_part = urllib.parse.unquote_plus(re.sub(r"^search/?\?q=", "", url, flags=re.I))
+                song_part = re.sub(r"\b(?:on\s+youtube|youtube|video|play)\b", "", song_part, flags=re.I).strip()
+                if song_part:
+                    return play_music(song_part, platform="youtube")
+            if url.startswith(("search/", "search?")) or " " in url or "." not in url.split("/")[0]:
+                q_clean = urllib.parse.unquote_plus(re.sub(r"^search/?\?q=", "", url, flags=re.I))
+                webbrowser.open(f"https://www.google.com/search?q={urllib.parse.quote(q_clean)}")
+                return f"Searching for {q_clean}."
             if not url.startswith("http://") and not url.startswith("https://"):
                 url = f"https://{url}"
             webbrowser.open(url)
@@ -473,4 +490,85 @@ def type_into_notepad(text: str) -> bool:
         return True
     except Exception:
         return False
+
+
+def _auto_play_spotify_top_result() -> None:
+    """Wait briefly for Spotify search results to render, then invoke the Top Result Play button via UIA."""
+    if sys.platform != "win32":
+        return
+    time.sleep(3.5)
+    ps_script = r"""
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$root = [System.Windows.Automation.AutomationElement]::RootElement
+$proc = Get-Process -Name Spotify -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+if (-not $proc) { exit 0 }
+$win = [System.Windows.Automation.AutomationElement]::FromHandle($proc.MainWindowHandle)
+$condBtn = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::Button
+)
+$btns = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condBtn)
+foreach ($b in $btns) {
+    $name = $b.Current.Name
+    if ($name -and ($name -match '^Play\s+.+' -and $name -notmatch '^Play$|^Play/Pause')) {
+        try {
+            $inv = $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+            $inv.Invoke()
+            break
+        } catch {}
+    }
+}
+"""
+    try:
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_script],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=6.0,
+        )
+    except Exception:
+        pass
+
+
+def play_music(song: str, platform: str = "spotify") -> str:
+    """Search and play a song on Spotify Desktop (default) or YouTube."""
+    import threading
+    import urllib.parse
+    import webbrowser
+
+    clean_song = re.sub(
+        r"\b(?:on\s+spotify|on\s+youtube|song|the\s+song|video|play)\b",
+        "",
+        str(song or ""),
+        flags=re.I,
+    )
+    clean_song = re.sub(r"\s+", " ", clean_song).strip()
+    if not clean_song:
+        return "Please tell me which song you would like me to play, sir."
+
+    plat = (platform or "spotify").strip().lower()
+    encoded = urllib.parse.quote(clean_song)
+
+    if plat == "youtube":
+        try:
+            import pywhatkit
+            pywhatkit.playonyt(clean_song)
+            return f"Playing {clean_song} on YouTube, sir."
+        except Exception:
+            webbrowser.open(f"https://www.youtube.com/results?search_query={encoded}")
+            return f"Searching YouTube for {clean_song}, sir."
+
+    # Default: Spotify Desktop URI + automatic Top Result playback
+    try:
+        if sys.platform == "win32":
+            os.startfile(f"spotify:search:{encoded}")
+            threading.Thread(target=_auto_play_spotify_top_result, daemon=True).start()
+            return f"Playing {clean_song} on Spotify, sir."
+    except Exception:
+        pass
+
+    webbrowser.open(f"https://open.spotify.com/search/{encoded}")
+    return f"Opened Spotify search for {clean_song}, sir."
 

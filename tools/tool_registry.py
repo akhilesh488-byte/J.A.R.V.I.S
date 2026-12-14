@@ -263,6 +263,18 @@ TOOL_SCHEMAS = [
         "description": "Close the open Windows Notepad window cleanly.",
         "input_schema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "play_music",
+        "description": "Play a song or music track on Spotify (default) or YouTube.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "song": {"type": "string", "description": "Song or artist name to play"},
+                "platform": {"type": "string", "enum": ["spotify", "youtube"], "description": "Platform ('spotify' or 'youtube')"},
+            },
+            "required": ["song"],
+        },
+    },
 ]
 
 # Exact typed signatures and metadata for tool validation
@@ -398,6 +410,12 @@ TOOL_SIGNATURES: Dict[str, Dict[str, Any]] = {
         "required": [],
         "optional": [],
         "types": {},
+    },
+    "play_music": {
+        "required": ["song"],
+        "optional": ["platform"],
+        "types": {"song": str, "platform": str},
+        "enums": {"platform": ["spotify", "youtube"]},
     },
 }
 
@@ -576,4 +594,5 @@ def build_dispatch_table(speak_fn=None, mock=None):
         "start_notepad_dictation": lambda: system_tools.start_notepad_dictation(),
         "stop_notepad_dictation": lambda: system_tools.stop_notepad_dictation(),
         "close_notepad": lambda: system_tools.close_notepad(),
+        "play_music": lambda song, platform="spotify": system_tools.play_music(song, platform or "spotify"),
     }

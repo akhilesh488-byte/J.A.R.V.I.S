@@ -102,6 +102,7 @@ class TestRegistryParity(unittest.TestCase):
             "start_notepad_dictation",
             "stop_notepad_dictation",
             "close_notepad",
+            "play_music",
         }
         schema_names = {t["name"] for t in TOOL_SCHEMAS}
         sig_names = set(TOOL_SIGNATURES.keys())

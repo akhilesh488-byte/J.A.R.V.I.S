@@ -24,3 +24,4 @@ save_contact(name: str, phone_number: str) - Save a contact's name and phone num
 start_notepad_dictation() - Open/focus Notepad and start live voice dictation into Notepad
 stop_notepad_dictation() - Stop live Notepad dictation mode
 close_notepad() - Close the open Notepad window cleanly
+play_music(song: str, platform: str = "spotify") - Play a song on Spotify or YouTube
