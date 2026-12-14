@@ -1065,7 +1065,12 @@ function waitForFaceUnlock(onUnlocked){
     }
   },500);
 }
-refreshFaceStatus();
+refreshFaceStatus().then(d=>{
+  if(d && !d.unlocked){
+    openFaceCamera();
+    waitForFaceUnlock();
+  }
+});
 setInterval(refreshFaceStatus,3000);
 
 /* ── Start / Stop Voice Loop ── */

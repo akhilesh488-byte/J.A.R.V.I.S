@@ -995,9 +995,8 @@ if __name__ == "__main__":
 
     atexit.register(_release_web_eye_ctrl)
     atexit.register(_release_web_face_camera)
+    _write_security_state(False)
     _prewarm_all()
-    if _read_security_state():
-        _sync_web_security_camera(True)
 
     def _open():
         time.sleep(0.8)

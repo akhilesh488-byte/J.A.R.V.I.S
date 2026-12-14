@@ -857,6 +857,11 @@ class JarvisPersonalityRouter:
                     speak(confirm_prompt)
                     return True
                 if reply and (not err or not any(k in err.lower() for k in ("connection", "urlopen", "http error", "timed out", "not reachable"))):
+                    if res.get("tool_called") == "control_security_mode":
+                        if face_security.is_security_mode_active():
+                            face_security.start()
+                        else:
+                            face_security.stop()
                     display_dialogue("JARVIS (Ollama)", reply)
                     speak(reply)
                     return True
@@ -1250,7 +1255,8 @@ def main():
 
     atexit.register(eye_controller.shutdown)
     eye_controller.connect_and_activate()
-    face_security.start()
+    if face_security.is_security_mode_active():
+        face_security.start()
 
     manager = DualActivationManager()
     manager.start_keyboard_listener()
