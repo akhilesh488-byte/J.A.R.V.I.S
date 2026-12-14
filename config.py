@@ -141,6 +141,19 @@ NOTES_FILE = os.path.join(DATA_DIR, "notes.md")
 DEBUG_AUDIO = _bool("JARVIS_DEBUG_AUDIO", False)
 DEBUG_AUDIO_DIR = os.path.join(DATA_DIR, "recordings")
 
+# --- Face Auth, Security Mode & Object Memory ---
+FACES_DIR = os.path.join(ROOT, "faces")
+OBJECT_LOCATIONS_FILE = os.path.join(DATA_DIR, "object_locations.json")
+SECURITY_LOG_FILE = os.path.join(DATA_DIR, "security_log.json")
+SECURITY_STATE_FILE = os.path.join(DATA_DIR, "security_state.json")
+SECURITY_SNAPSHOTS_DIR = os.path.join(DATA_DIR, "security_snapshots")
+FACE_AUTH_ENABLED = _bool("FACE_AUTH_ENABLED", True)
+AUTHORIZED_OWNER = os.environ.get("AUTHORIZED_OWNER", "Mallikarjun")
+CAMERA_INDEX = int(os.environ.get("CAMERA_INDEX", "0"))
+FACE_DISTANCE_THRESHOLD = float(os.environ.get("FACE_DISTANCE_THRESHOLD", "0.30"))
+FACE_AUTH_GRACE_SECONDS = float(os.environ.get("FACE_AUTH_GRACE_SECONDS", "15.0"))
+SECURITY_SNAPSHOT_INTERVAL_SEC = float(os.environ.get("SECURITY_SNAPSHOT_INTERVAL_SEC", "10.0"))
+
 # --- Vocabulary fuzzy correction (Task 6, default OFF) ---
 VOCAB_FIX = _bool("JARVIS_VOCAB_FIX", False)
 

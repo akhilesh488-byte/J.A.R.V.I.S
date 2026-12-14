@@ -20,13 +20,14 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, jsonify, request, send_from_directory
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import config  # noqa: E402
+from core.object_memory import handle_object_memory_command, list_all_objects  # noqa: E402
 
 app = Flask(__name__)
 
@@ -278,6 +279,53 @@ def _speak_async(text: str) -> None:
 # ══════════════════════════════════════════════════════════════════
 #  WEB COMMAND EXECUTION (Deterministic Fast-Path + Local Ollama LLM)
 # ══════════════════════════════════════════════════════════════════
+def _read_security_state() -> bool:
+    path = config.SECURITY_STATE_FILE
+    if not os.path.exists(path):
+        return False
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return bool(json.load(f).get("active", False))
+    except Exception:
+        return False
+
+
+def _write_security_state(active: bool) -> dict:
+    path = config.SECURITY_STATE_FILE
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    state = {
+        "active": bool(active),
+        "updated_at": datetime.datetime.now().isoformat(timespec="seconds"),
+    }
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(state, f, indent=2)
+    os.replace(tmp, path)
+    return state
+
+
+def _read_security_logs() -> list:
+    path = config.SECURITY_LOG_FILE
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _count_snapshots() -> int:
+    snap_dir = config.SECURITY_SNAPSHOTS_DIR
+    if not os.path.isdir(snap_dir):
+        return 0
+    return sum(
+        1 for f in os.listdir(snap_dir)
+        if f.lower().endswith((".jpg", ".jpeg", ".png"))
+    )
+
+
 def _execute_web_command(command: str) -> dict:
     """
     Executes a command submitted from the web dashboard without loading a second
@@ -290,6 +338,44 @@ def _execute_web_command(command: str) -> dict:
 
     if not raw:
         return {"reply": "Command unrecognized, sir. Standing by.", "tool_called": None, "provider": "local", "latency_ms": 0.0}
+
+    # 0. Security Mode & Object Location Memory interceptors
+    if any(p in text for p in (
+        "enable security mode",
+        "activate security mode",
+        "turn on security mode",
+        "start security mode",
+    )):
+        _write_security_state(True)
+        return {
+            "reply": "Security mode activated. Monitoring for unknown persons every 10 seconds.",
+            "tool_called": "security_mode",
+            "provider": "local",
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+        }
+
+    if any(p in text for p in (
+        "disable security mode",
+        "deactivate security mode",
+        "turn off security mode",
+        "stop security mode",
+    )):
+        _write_security_state(False)
+        return {
+            "reply": "Security mode deactivated.",
+            "tool_called": "security_mode",
+            "provider": "local",
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+        }
+
+    obj_reply = handle_object_memory_command(raw)
+    if obj_reply is not None:
+        return {
+            "reply": obj_reply,
+            "tool_called": "object_memory",
+            "provider": "local",
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+        }
 
     # 1. Introduce yourself
     if any(p in text for p in ("introduce yourself", "who are you", "tell me about yourself", "what are you")):
@@ -494,6 +580,46 @@ def command():
         err = f"Command execution failed: {e}"
         _safe_put({"type": "error", "text": err})
         return jsonify({"ok": False, "msg": err}), 500
+
+
+@app.route("/api/security/status")
+def api_security_status():
+    return jsonify({
+        "active": _read_security_state(),
+        "authorized_owner": config.AUTHORIZED_OWNER,
+        "total_snapshots": _count_snapshots(),
+    })
+
+
+@app.route("/api/security/toggle", methods=["POST"])
+def api_security_toggle():
+    data = request.get_json(silent=True) or {}
+    if "active" in data:
+        new_active = bool(data["active"])
+    else:
+        new_active = not _read_security_state()
+    _write_security_state(new_active)
+    return jsonify({
+        "active": new_active,
+        "authorized_owner": config.AUTHORIZED_OWNER,
+        "total_snapshots": _count_snapshots(),
+    })
+
+
+@app.route("/api/security/logs")
+def api_security_logs():
+    return jsonify(_read_security_logs())
+
+
+@app.route("/api/security/snapshots/<path:filename>")
+def api_security_snapshot(filename: str):
+    os.makedirs(config.SECURITY_SNAPSHOTS_DIR, exist_ok=True)
+    return send_from_directory(config.SECURITY_SNAPSHOTS_DIR, filename)
+
+
+@app.route("/api/objects")
+def api_objects():
+    return jsonify(list_all_objects())
 
 
 @app.route("/")

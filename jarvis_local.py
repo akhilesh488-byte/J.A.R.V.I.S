@@ -428,6 +428,12 @@ def speak(text: str) -> None:
     voice_synth.speak(text)
 
 
+from core.face_security import FaceSecurityManager
+from core.object_memory import handle_object_memory_command
+
+face_security = FaceSecurityManager(speak_fn=speak, start_camera=False)
+
+
 # ---------------------------------------------------------------------------
 # 3. HIGH-ACCURACY SPEECH RECOGNITION (Faster-Whisper base.en int8)
 # ---------------------------------------------------------------------------
@@ -620,6 +626,37 @@ class JarvisPersonalityRouter:
         text = command.strip().lower()
         log_status(f'Routing command: "{text}"')
         display_dialogue("YOU", command.strip())
+
+        # -------------------------------------------------------------------
+        # 0. SECURITY MODE & OBJECT LOCATION MEMORY INTERCEPTORS
+        # -------------------------------------------------------------------
+        if any(p in text for p in [
+            "enable security mode",
+            "activate security mode",
+            "turn on security mode",
+            "start security mode",
+        ]):
+            log_status("Executing: Enable Security Mode")
+            face_security.set_security_mode(True)
+            speak("Security mode activated. Monitoring for unknown persons every 10 seconds.")
+            return True
+
+        if any(p in text for p in [
+            "disable security mode",
+            "deactivate security mode",
+            "turn off security mode",
+            "stop security mode",
+        ]):
+            log_status("Executing: Disable Security Mode")
+            face_security.set_security_mode(False)
+            speak("Security mode deactivated.")
+            return True
+
+        obj_reply = handle_object_memory_command(command)
+        if obj_reply is not None:
+            log_status("Executing: Object Location Memory")
+            speak(obj_reply)
+            return True
 
         # -------------------------------------------------------------------
         # 1. "INTRODUCE YOURSELF" COMMAND
@@ -932,6 +969,13 @@ class DualActivationManager:
             command = listen_and_transcribe(duration=6.0)
             stt_ms = (time.time() - t_listen) * 1000
 
+            if not face_security.is_owner_authorized():
+                log_status(
+                    f"Access denied: unrecognized user (detected={face_security.get_current_user()})."
+                )
+                speak("Access denied. Unrecognized user.")
+                return
+
             # Execute through deterministic router
             t_exec = time.time()
             JarvisPersonalityRouter.execute(command)
@@ -1163,6 +1207,8 @@ def main():
         JarvisPersonalityRouter.execute(args.test_text)
         return
 
+    face_security.start()
+
     manager = DualActivationManager()
     manager.start_keyboard_listener()
 
@@ -1179,6 +1225,7 @@ def main():
         pass
     finally:
         manager.stop()
+        face_security.stop()
         log_status("Deactivating Jarvis. Good day, sir.")
         try:
             old_sigint = signal.signal(signal.SIGINT, signal.SIG_IGN)
