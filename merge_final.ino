@@ -24,9 +24,12 @@ Servo servo6;     // pin 6 (neck)
 
 const unsigned long stepDelay = 20;     // ms per 1-degree tick
 const unsigned long thinkHoldMs = 500;  // ms to hold left glance during 'T'
+const unsigned long blinkOpenWaitMs = 3000;   // ms to stay open between blinks
+const unsigned long blinkCloseHoldMs = 1000;  // ms to stay closed during blink
 
 unsigned long lastMove = 0;
 unsigned long thinkHoldStart = 0;
+unsigned long blinkTimerStart = 0;
 
 int eyePos = eyeCenter;
 int lidPos = lidClose;
@@ -45,6 +48,16 @@ enum EyeAnimState {
 };
 
 EyeAnimState animState = STATE_IDLE;
+
+enum BlinkStage {
+  BLINK_WAIT_OPEN = 0,
+  BLINK_CLOSING,
+  BLINK_HOLD_CLOSED,
+  BLINK_OPENING
+};
+
+BlinkStage blinkStage = BLINK_WAIT_OPEN;
+bool isAwake = false;
 
 /* ---------- NON-BLOCKING SERIAL LINE BUFFER ---------- */
 
@@ -67,27 +80,35 @@ void handleSerialLine(const char* line) {
       cmd = cmd - 'a' + 'A';
     }
     if (cmd == 'C') {
+      isAwake = false;
       animState = STATE_IDLE;
       targetLid = lidClose;
       targetEye = eyeCenter;
       Serial.println(F("[UNO] CMD: C (Close)"));
       return;
     } else if (cmd == 'R') {
+      isAwake = true;
       animState = STATE_IDLE;
       targetLid = lidOpen;
       targetEye = eyeCenter;
+      blinkStage = BLINK_WAIT_OPEN;
+      blinkTimerStart = millis();
       Serial.println(F("[UNO] CMD: R (Ready)"));
       return;
     } else if (cmd == 'A') {
+      isAwake = true;
       animState = STATE_ACT_OPEN;
       targetLid = lidOpen;
       targetEye = eyeCenter;
+      blinkStage = BLINK_WAIT_OPEN;
       Serial.println(F("[UNO] CMD: A (Boot Scan)"));
       return;
     } else if (cmd == 'T') {
+      isAwake = true;
       animState = STATE_THINK_LEFT;
       targetLid = lidOpen;
       targetEye = eyeLeft;
+      blinkStage = BLINK_WAIT_OPEN;
       Serial.println(F("[UNO] CMD: T (Thinking)"));
       return;
     }
@@ -160,6 +181,8 @@ void updateStateTransitions() {
     case STATE_ACT_CENTER:
       if (eyePos == eyeCenter) {
         animState = STATE_IDLE;
+        blinkStage = BLINK_WAIT_OPEN;
+        blinkTimerStart = now;
       }
       break;
 
@@ -180,11 +203,44 @@ void updateStateTransitions() {
     case STATE_THINK_CENTER:
       if (eyePos == eyeCenter) {
         animState = STATE_IDLE;
+        blinkStage = BLINK_WAIT_OPEN;
+        blinkTimerStart = now;
       }
       break;
 
     case STATE_IDLE:
     default:
+      if (isAwake) {
+        switch (blinkStage) {
+          case BLINK_WAIT_OPEN:
+            if (now - blinkTimerStart >= blinkOpenWaitMs) {
+              targetLid = lidClose;
+              blinkStage = BLINK_CLOSING;
+            }
+            break;
+
+          case BLINK_CLOSING:
+            if (lidPos == lidClose) {
+              blinkTimerStart = now;
+              blinkStage = BLINK_HOLD_CLOSED;
+            }
+            break;
+
+          case BLINK_HOLD_CLOSED:
+            if (now - blinkTimerStart >= blinkCloseHoldMs) {
+              targetLid = lidOpen;
+              blinkStage = BLINK_OPENING;
+            }
+            break;
+
+          case BLINK_OPENING:
+            if (lidPos == lidOpen) {
+              blinkTimerStart = now;
+              blinkStage = BLINK_WAIT_OPEN;
+            }
+            break;
+        }
+      }
       break;
   }
 }

@@ -7,6 +7,7 @@
 =============================================================================
 """
 
+import atexit
 import datetime
 import json
 import os
@@ -253,6 +254,20 @@ _speak_lock = threading.Lock()
 _web_voice_synth = None
 _web_eye_lock = threading.Lock()
 _web_eye_ctrl = None
+
+
+def _init_web_eye_ctrl() -> None:
+    """Connect Arduino eyes at server startup so first web command can send 'T'."""
+    global _web_eye_ctrl
+    try:
+        from core.eye_controller import EyeSerialController
+
+        with _web_eye_lock:
+            if _web_eye_ctrl is None:
+                _web_eye_ctrl = EyeSerialController()
+                _web_eye_ctrl.connect_and_activate()
+    except Exception:
+        pass
 
 
 def _trigger_web_eye_thinking() -> None:
@@ -763,6 +778,9 @@ if __name__ == "__main__":
     print(f"  GGUF       ->  {'Found' if os.path.exists(GGUF_FILE) else 'Missing'} ({os.path.basename(GGUF_FILE)})")
     print("  Website    ->  http://localhost:5000")
     print("=" * 64 + "\n")
+
+    atexit.register(_release_web_eye_ctrl)
+    _init_web_eye_ctrl()
 
     def _open():
         time.sleep(1.2)
