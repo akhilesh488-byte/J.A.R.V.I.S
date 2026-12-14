@@ -622,6 +622,22 @@ def api_objects():
     return jsonify(list_all_objects())
 
 
+@app.route("/api/voice-sample")
+def api_voice_sample():
+    primary = os.path.join(ROOT, "jarvis_sample.wav")
+    if os.path.isfile(primary):
+        return send_from_directory(ROOT, "jarvis_sample.wav", mimetype="audio/wav")
+
+    for sub in ("jarvis_voice_cache", "jarvis_voice_samples"):
+        folder = os.path.join(ROOT, sub)
+        if os.path.isdir(folder):
+            for fname in sorted(os.listdir(folder)):
+                if fname.lower().endswith(".wav"):
+                    return send_from_directory(folder, fname, mimetype="audio/wav")
+
+    return jsonify({"ok": False, "msg": "No voice sample .wav found."}), 404
+
+
 @app.route("/")
 def index():
     if os.path.exists(WEBSITE_HTML):

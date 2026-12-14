@@ -90,10 +90,15 @@
     .voice-badge{display:inline-block;margin-top:.45rem;padding:.2rem .65rem;border-radius:2rem;font-size:.68rem;font-weight:600;letter-spacing:.5px}
     .voice-badge.local{background:rgba(107,158,122,.15);color:var(--green)}
     .voice-badge.cloud{background:rgba(91,143,168,.12);color:var(--accent)}
-    .voice-preview{margin-top:2rem;padding:1.5rem;background:#fff;border-radius:1.25rem;display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap}
-    .waveform{display:flex;align-items:center;gap:3px;height:40px}
-    .wave-bar{width:4px;border-radius:2px;background:var(--accent);animation:wave var(--d,.4s) ease-in-out infinite alternate;opacity:.5}
-    @keyframes wave{from{height:4px;opacity:.3}to{height:var(--h,28px);opacity:.9}}
+    .voice-preview{margin-top:2rem;padding:1.5rem;background:#fff;border-radius:1.25rem;display:flex;align-items:center;gap:1.25rem;flex-wrap:wrap}
+    .waveform-btn{display:inline-flex;align-items:center;gap:.7rem;padding:.55rem .95rem;border-radius:1rem;border:1.5px solid rgba(91,143,168,.25);background:rgba(91,143,168,.06);cursor:pointer;transition:background var(--trans),border-color var(--trans),transform .18s}
+    .waveform-btn:hover{background:rgba(91,143,168,.14);border-color:var(--accent);transform:translateY(-1px)}
+    .play-ico{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:.75rem;flex-shrink:0;transition:background var(--trans)}
+    .waveform-btn.playing .play-ico{background:var(--accent2)}
+    .waveform{display:flex;align-items:center;gap:3px;height:36px}
+    .wave-bar{width:4px;height:10px;border-radius:2px;background:var(--accent);opacity:.45;animation:wave var(--d,.4s) ease-in-out infinite alternate;animation-play-state:paused}
+    .waveform.playing .wave-bar{animation-play-state:running;opacity:.9}
+    @keyframes wave{from{height:4px;opacity:.35}to{height:var(--h,28px);opacity:.95}}
     .voice-info{flex:1}
     .voice-info strong{display:block;font-family:'Cormorant Garamond',serif;font-size:1.2rem}
     .voice-info span{font-size:.82rem;color:var(--ink3)}
@@ -231,6 +236,34 @@
     .leg-row{display:flex;align-items:center;gap:.42rem;font-size:.72rem;color:rgba(255,255,255,.5)}
     .leg-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
 
+    /* SECURITY & OBJECT MEMORY DEMO PANELS */
+    .demo-panels{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;padding:1.25rem 1.5rem 2rem;background:#151e28;border-top:1px solid rgba(255,255,255,.06)}
+    @media(max-width:860px){.demo-panels{grid-template-columns:1fr}}
+    .demo-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:1rem;padding:1.15rem 1.25rem;display:flex;flex-direction:column;gap:.85rem}
+    .demo-card-hdr{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+    .demo-card-title{font-family:'Cormorant Garamond',serif;font-size:1.35rem;font-weight:600;color:#fff;display:flex;align-items:center;gap:.5rem}
+    .sec-meta{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;font-size:.78rem;color:rgba(255,255,255,.62)}
+    .sec-badge{display:inline-flex;align-items:center;gap:.35rem;padding:.22rem .7rem;border-radius:2rem;font-family:'DM Mono',monospace;font-size:.7rem;font-weight:600;letter-spacing:.6px;background:rgba(192,112,112,.18);color:#f0a0a0}
+    .sec-badge.active{background:rgba(107,158,122,.22);color:#90d0a0}
+    .demo-btn{padding:.42rem .95rem;border-radius:2rem;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#fff;font-size:.78rem;font-weight:600;cursor:pointer;transition:background .2s,transform .15s}
+    .demo-btn:hover{background:rgba(91,143,168,.35);transform:translateY(-1px)}
+    .demo-btn.primary{background:var(--accent);border-color:var(--accent)}
+    .demo-btn.danger{background:rgba(192,112,112,.25);border-color:rgba(192,112,112,.45);color:#ffd0d0}
+    .sec-log-list{display:flex;flex-direction:column;gap:.5rem;max-height:220px;overflow-y:auto;padding-right:.2rem}
+    .sec-log-item{display:flex;align-items:center;gap:.75rem;padding:.48rem .65rem;border-radius:.65rem;background:rgba(0,0,0,.24);border:1px solid rgba(255,255,255,.05)}
+    .sec-thumb{width:54px;height:40px;object-fit:cover;border-radius:.4rem;border:1px solid rgba(255,255,255,.18);cursor:pointer;flex-shrink:0;transition:transform .15s}
+    .sec-thumb:hover{transform:scale(1.06)}
+    .sec-log-info{flex:1;min-width:0}
+    .sec-log-ts{font-family:'DM Mono',monospace;font-size:.74rem;color:#f0b0b0}
+    .sec-log-ev{font-size:.72rem;color:rgba(255,255,255,.55);margin-top:.1rem}
+    .demo-empty{font-size:.78rem;color:rgba(255,255,255,.35);font-style:italic;padding:.5rem 0}
+    .obj-table-wrap{max-height:220px;overflow-y:auto}
+    .obj-table{width:100%;border-collapse:collapse;font-size:.8rem}
+    .obj-table th{text-align:left;font-size:.66rem;letter-spacing:1px;text-transform:uppercase;color:rgba(255,255,255,.42);padding:.4rem .5rem;border-bottom:1px solid rgba(255,255,255,.08)}
+    .obj-table td{padding:.48rem .5rem;color:rgba(255,255,255,.85);border-bottom:1px dashed rgba(255,255,255,.06);vertical-align:top}
+    .obj-table td.obj-name{font-weight:600;color:#8bc0d8;text-transform:capitalize}
+    .obj-table td.obj-ts{font-family:'DM Mono',monospace;font-size:.7rem;color:rgba(255,255,255,.45);white-space:nowrap}
+
     footer{background:#1a242f;color:rgba(255,255,255,.45);text-align:center;padding:2rem;font-size:.82rem;border-top:1px solid rgba(255,255,255,.05)}
     footer strong{color:rgba(255,255,255,.8)}
     footer a{color:rgba(91,143,168,.85);text-decoration:none}
@@ -304,7 +337,10 @@
     <p class="section-body">Select a runtime profile to preview its stack and copy the corresponding <code>.env</code> configuration.</p>
     <div class="voice-grid" id="voiceGrid"></div>
     <div class="voice-preview">
-      <div class="waveform" id="waveform"></div>
+      <button type="button" class="waveform-btn" id="voicePlayBtn" onclick="toggleVoiceSample()" title="Play J.A.R.V.I.S. Voice Sample" aria-label="Play J.A.R.V.I.S. Voice Sample">
+        <span class="play-ico" id="voicePlayIco">▶</span>
+        <div class="waveform" id="waveform"></div>
+      </button>
       <div class="voice-info">
         <strong id="selVoiceName">Local GPU (RTX / CUDA)</strong>
         <span id="selVoiceDesc">jarvis-3b (Ollama) · Faster-Whisper CUDA · Coqui XTTS v2</span>
@@ -454,6 +490,43 @@
       </div>
     </div>
   </div>
+
+  <div class="demo-panels">
+    <div class="demo-card">
+      <div class="demo-card-hdr">
+        <div class="demo-card-title">🛡️ Security Mode</div>
+        <div style="display:flex;align-items:center;gap:.5rem">
+          <span class="sec-badge" id="secBadge">INACTIVE</span>
+          <button type="button" class="demo-btn primary" id="secToggleBtn" onclick="toggleSecurityMode()">Enable Security</button>
+        </div>
+      </div>
+      <div class="sec-meta">
+        <span>Authorized Owner: <strong id="secOwner" style="color:#fff">--</strong></span>
+        <span>·</span>
+        <span>Snapshots: <strong id="secSnapCount" style="color:#fff">0</strong></span>
+      </div>
+      <div class="sec-log-list" id="secLogList">
+        <div class="demo-empty">No unknown-person detections logged yet.</div>
+      </div>
+    </div>
+
+    <div class="demo-card">
+      <div class="demo-card-hdr">
+        <div class="demo-card-title">📍 Object Location Memory</div>
+        <button type="button" class="demo-btn" onclick="refreshObjects()">↻ Refresh</button>
+      </div>
+      <div class="obj-table-wrap">
+        <table class="obj-table">
+          <thead>
+            <tr><th>Object</th><th>Location</th><th>Last Updated</th></tr>
+          </thead>
+          <tbody id="objTableBody">
+            <tr><td colspan="3" class="demo-empty">No remembered object locations yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 </section>
 
 <footer>
@@ -467,6 +540,15 @@
     <p>Add these lines to your <code>.env</code> file in the project root:</p>
     <div class="code-block" id="codeSnippet"></div>
     <button class="modal-close" onclick="document.getElementById('configModal').classList.remove('open')">Done ✓</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="snapModal" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="modal" style="max-width:600px">
+    <h2>Security Snapshot</h2>
+    <p id="snapModalTs" style="font-family:'DM Mono',monospace;font-size:.8rem"></p>
+    <img id="snapModalImg" src="" alt="Security snapshot" style="width:100%;border-radius:.75rem;border:1px solid rgba(91,143,168,.2)"/>
+    <button class="modal-close" onclick="document.getElementById('snapModal').classList.remove('open')">Close</button>
   </div>
 </div>
 
@@ -484,16 +566,51 @@
   }
 })();
 
-/* WAVEFORM */
+/* WAVEFORM & VOICE SAMPLE PLAYER */
 (function(){
   const wf=document.getElementById('waveform');
   for(let i=0;i<18;i++){
     const b=document.createElement('div');b.className='wave-bar';
     b.style.setProperty('--d',(0.3+Math.random()*0.5)+'s');
-    b.style.setProperty('--h',(8+Math.random()*28)+'px');
+    b.style.setProperty('--h',(8+Math.random()*26)+'px');
     b.style.animationDelay=(Math.random()*0.5)+'s';wf.appendChild(b);
   }
 })();
+
+let voiceAudio=null;
+function setVoicePlayingUI(playing){
+  const btn=document.getElementById('voicePlayBtn');
+  const ico=document.getElementById('voicePlayIco');
+  const wf=document.getElementById('waveform');
+  if(!btn||!ico||!wf) return;
+  if(playing){
+    btn.classList.add('playing');
+    wf.classList.add('playing');
+    ico.textContent='⏸';
+    btn.title='Pause J.A.R.V.I.S. Voice Sample';
+  }else{
+    btn.classList.remove('playing');
+    wf.classList.remove('playing');
+    ico.textContent='▶';
+    btn.title='Play J.A.R.V.I.S. Voice Sample';
+  }
+}
+function toggleVoiceSample(){
+  if(!voiceAudio){
+    voiceAudio=new Audio('/api/voice-sample');
+    voiceAudio.addEventListener('ended',()=>{voiceAudio.currentTime=0;setVoicePlayingUI(false);});
+    voiceAudio.addEventListener('pause',()=>{setVoicePlayingUI(false);});
+    voiceAudio.addEventListener('error',()=>{setVoicePlayingUI(false);});
+  }
+  if(!voiceAudio.paused){
+    voiceAudio.pause();
+    voiceAudio.currentTime=0;
+    setVoicePlayingUI(false);
+  }else{
+    voiceAudio.currentTime=0;
+    voiceAudio.play().then(()=>setVoicePlayingUI(true)).catch(()=>setVoicePlayingUI(false));
+  }
+}
 
 /* SCROLL REVEAL */
 const ro=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting)e.target.classList.add('in')})},{threshold:.12});
@@ -688,6 +805,9 @@ async function sendCommand(ev){
     const data=await resp.json();
     if(!data.ok){
       addMsg({type:'error',text:data.msg||'Command failed.'});
+    }else{
+      refreshSecurity();
+      refreshObjects();
     }
   }catch(e){
     addMsg({type:'error',text:'Cannot reach server: '+e.message});
@@ -701,6 +821,97 @@ function sendQuick(text){
   cmdInput.value=text;
   sendCommand();
 }
+
+/* ── Security Mode & Object Memory Panels ── */
+function renderSecurityStatus(d){
+  const badge=document.getElementById('secBadge');
+  const btn=document.getElementById('secToggleBtn');
+  const owner=document.getElementById('secOwner');
+  const cnt=document.getElementById('secSnapCount');
+  if(!badge||!btn) return;
+  const active=Boolean(d&&d.active);
+  badge.textContent=active?'ACTIVE':'INACTIVE';
+  badge.className='sec-badge'+(active?' active':'');
+  btn.textContent=active?'Disable Security':'Enable Security';
+  btn.className='demo-btn '+(active?'danger':'primary');
+  if(owner) owner.textContent=(d&&d.authorized_owner)||'--';
+  if(cnt) cnt.textContent=(d&&typeof d.total_snapshots==='number')?d.total_snapshots:0;
+}
+
+function openSnapshotModal(src,ts){
+  document.getElementById('snapModalImg').src=src;
+  document.getElementById('snapModalTs').textContent='Captured: '+ts;
+  document.getElementById('snapModal').classList.add('open');
+}
+
+async function refreshSecurity(){
+  try{
+    const [st,logs]=await Promise.all([
+      fetch('/api/security/status').then(r=>r.json()),
+      fetch('/api/security/logs').then(r=>r.json()),
+    ]);
+    renderSecurityStatus(st);
+    const list=document.getElementById('secLogList');
+    if(!list) return;
+    if(!Array.isArray(logs)||logs.length===0){
+      list.innerHTML='<div class="demo-empty">No unknown-person detections logged yet.</div>';
+      return;
+    }
+    const recent=logs.slice(-8).reverse();
+    list.innerHTML='';
+    recent.forEach(item=>{
+      const imgPath=item.image_path||'';
+      const fname=imgPath.split('/').pop().split('\\').pop();
+      const url=fname?'/api/security/snapshots/'+encodeURIComponent(fname):'';
+      const row=document.createElement('div');
+      row.className='sec-log-item';
+      const thumbHtml=url?`<img class="sec-thumb" src="${url}" alt="Stranger snapshot" onclick="openSnapshotModal('${url}','${esc(item.timestamp||'')}')"/>`:'';
+      row.innerHTML=
+        thumbHtml+
+        `<div class="sec-log-info">`+
+          `<div class="sec-log-ts">${esc(item.timestamp||'')}</div>`+
+          `<div class="sec-log-ev">${esc(item.event||'unknown_person_detected')}</div>`+
+        `</div>`;
+      list.appendChild(row);
+    });
+  }catch(_){}
+}
+
+async function toggleSecurityMode(){
+  try{
+    const d=await fetch('/api/security/toggle',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json());
+    renderSecurityStatus(d);
+    addMsg({type:'status',text:`Security mode ${d.active?'activated':'deactivated'} via dashboard.`});
+  }catch(e){
+    addMsg({type:'error',text:'Security toggle failed: '+e.message});
+  }
+}
+
+async function refreshObjects(){
+  try{
+    const data=await fetch('/api/objects').then(r=>r.json());
+    const tbody=document.getElementById('objTableBody');
+    if(!tbody) return;
+    const entries=Object.values(data||{});
+    if(entries.length===0){
+      tbody.innerHTML='<tr><td colspan="3" class="demo-empty">No remembered object locations yet.</td></tr>';
+      return;
+    }
+    entries.sort((a,b)=>String(b.updated_at||'').localeCompare(String(a.updated_at||'')));
+    tbody.innerHTML='';
+    entries.forEach(item=>{
+      const tr=document.createElement('tr');
+      const ts=item.updated_at?String(item.updated_at).replace('T',' '):'--';
+      tr.innerHTML=`<td class="obj-name">${esc(item.object||'')}</td><td>${esc(item.location||'')}</td><td class="obj-ts">${esc(ts)}</td>`;
+      tbody.appendChild(tr);
+    });
+  }catch(_){}
+}
+
+refreshSecurity();
+refreshObjects();
+setInterval(refreshSecurity,5000);
+setInterval(refreshObjects,5000);
 
 /* ── Start / Stop Voice Loop ── */
 async function doStart(){
