@@ -123,11 +123,13 @@
     /* TEAM */
     #team{background:var(--cream)}
     .college-info{display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;padding:1.75rem;background:#fff;border-radius:1.25rem;border:1px solid rgba(91,143,168,.15);margin-bottom:3rem}
-    .college-logo{width:70px;height:70px;border-radius:50%;border:3px solid rgba(91,143,168,.2);display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1a4a7a,#2a6aaa);font-family:'Cormorant Garamond',serif;font-size:1rem;font-weight:700;color:#fff;text-align:center;line-height:1.2;flex-shrink:0}
+    .college-logo{width:70px;height:70px;border-radius:50%;object-fit:cover;aspect-ratio:1/1;background:#fff;border:3px solid rgba(91,143,168,.2);flex-shrink:0}
     .college-details h3{font-family:'Cormorant Garamond',serif;font-size:1.35rem}
     .college-details p{font-size:.82rem;color:var(--ink2);margin-top:.25rem}
     .college-details a{font-size:.8rem;color:var(--accent);text-decoration:none}
-    .team-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1.5rem}
+    .team-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.5rem}
+    @media(max-width:900px){.team-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:540px){.team-grid{grid-template-columns:1fr}}
     .team-card{background:#fff;border-radius:1.25rem;padding:1.75rem;text-align:center;border:1px solid rgba(91,143,168,.1);transition:transform var(--trans),box-shadow var(--trans)}
     .team-card:hover{transform:translateY(-4px);box-shadow:0 16px 40px rgba(91,143,168,.1)}
     .team-avatar{width:64px;height:64px;border-radius:50%;margin:0 auto .85rem;display:flex;align-items:center;justify-content:center;font-size:1.6rem;border:2px solid rgba(91,143,168,.15)}
@@ -301,7 +303,7 @@
   <div class="blob blob1"></div><div class="blob blob2"></div><div class="blob blob3"></div><div class="blob blob4"></div>
   <div class="particles" id="particles"></div>
   <div class="college-badge">
-    <div style="width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#1a4a7a,#2a6aaa);display:flex;align-items:center;justify-content:center;font-size:.55rem;font-weight:800;color:#fff;font-family:serif">PDA</div>
+    <img src="/pda_logo" alt="PDA College of Engineering Logo" style="width:22px;height:22px;border-radius:50%;object-fit:cover;aspect-ratio:1/1;background:#fff;flex-shrink:0"/>
     <span>PDA College of Engineering, Kalaburagi</span>
   </div>
   <h1 class="hero-title">J·A·R·V·I·S<br><span>Local AI</span></h1>
@@ -384,7 +386,7 @@
     <h2 class="section-title">Credits &amp; Team</h2>
     <p class="section-body" style="margin-bottom:2rem">A college project by B.E. Artificial Intelligence &amp; Machine Learning students from PDA College of Engineering, Kalaburagi.</p>
     <div class="college-info">
-      <div class="college-logo">PDA<br><span style="font-size:.55rem;font-weight:400">CEK</span></div>
+      <img src="/pda_logo" alt="PDA College of Engineering Logo" class="college-logo"/>
       <div class="college-details">
         <h3>HKE Society's Poojya Doddappa Appa College of Engineering</h3>
         <p>Aiwan-E-Shahi Area, Kalaburagi – 585102, Karnataka, India · Est. 1958</p>
@@ -665,6 +667,7 @@ const TEAM=[
   {name:'Akhilesh',role:'Project Lead & AI Integration',emoji:'🎓',bg:'rgba(91,143,168,.1)'},
   {name:'Channaveer',role:'Vision & Hardware Integration',emoji:'👁️',bg:'rgba(138,127,172,.1)'},
   {name:'Mallikarjun',role:'Voice Systems & Backend',emoji:'🎙️',bg:'rgba(107,158,122,.1)'},
+  {name:'Alange Chaitany',role:'Animatronics & Testing',emoji:'🦾',bg:'rgba(168,137,127,.12)'},
 ];
 (function(){
   const g=document.getElementById('teamGrid');

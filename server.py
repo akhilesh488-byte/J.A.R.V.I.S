@@ -638,6 +638,15 @@ def api_voice_sample():
     return jsonify({"ok": False, "msg": "No voice sample .wav found."}), 404
 
 
+@app.route("/pda_logo")
+def pda_logo():
+    for fname, mime in (("pda_logo.jpg", "image/jpeg"), ("pda_logo.png", "image/png")):
+        fpath = os.path.join(ROOT, fname)
+        if os.path.isfile(fpath):
+            return send_from_directory(ROOT, fname, mimetype=mime)
+    return jsonify({"ok": False, "msg": "pda_logo not found."}), 404
+
+
 @app.route("/")
 def index():
     if os.path.exists(WEBSITE_HTML):
