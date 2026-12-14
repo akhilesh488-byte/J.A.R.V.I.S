@@ -1,0 +1,523 @@
+"""
+=============================================================================
+  J.A.R.V.I.S — Local AI Web Server & Live Dashboard
+  PDA College of Engineering, Kalaburagi
+
+  python server.py   ->   http://localhost:5000
+=============================================================================
+"""
+
+import datetime
+import json
+import os
+import queue
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+import urllib.request
+import webbrowser
+
+from flask import Flask, Response, jsonify, request
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+
+import config  # noqa: E402
+
+app = Flask(__name__)
+
+# ── PATHS ─────────────────────────────────────────────────────────
+JARVIS_SCRIPT = os.path.join(ROOT, "main.py")
+WEBSITE_HTML = os.path.join(ROOT, "jarvis_website.html")
+GGUF_FILE = os.path.join(ROOT, "Llama-3.2-3B-Instruct.Q4_K_M.gguf")
+
+# ── PROCESS STATE ─────────────────────────────────────────────────
+_proc: subprocess.Popen | None = None
+_proc_lock = threading.Lock()
+_cmd_lock = threading.Lock()
+_log_q: queue.Queue = queue.Queue(maxsize=2000)
+
+# ══════════════════════════════════════════════════════════════════
+#  LINE CLASSIFIER + NOISE FILTER (for jarvis_local.py / main.py)
+# ══════════════════════════════════════════════════════════════════
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+_BORDER = re.compile(r"^[=\-]{10,}$")
+_DIALOGUE_LINE = re.compile(
+    r"^\s*(YOU|USER|JARVIS(?:\s*\([^)]+\))?|SYSTEM)\s*:\s*(.+)$",
+    re.IGNORECASE,
+)
+
+_NOISE_PATTERNS = [
+    re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}"),
+    re.compile(r"^I \w+/"),
+    re.compile(r"^W \w+/"),
+    re.compile(r"^E \w+/"),
+    re.compile(r"bfc_allocator|tensorflow|OP_REQUIRES|op_kernel", re.IGNORECASE),
+    re.compile(r"^[A-Z]\d{4} \d{2}:\d{2}:\d{2}"),
+    re.compile(r"^\s*$"),
+]
+
+_TAGS = [
+    ("[YOU]", "user"),
+    ("[STATUS]", "status"),
+    ("[FACE]", "face"),
+    ("[ERROR]", "error"),
+]
+
+
+def _classify(line: str) -> dict | None:
+    clean = _ANSI.sub("", line).strip()
+    if not clean or _BORDER.match(clean):
+        return None
+
+    for pat in _NOISE_PATTERNS:
+        if pat.search(clean):
+            return None
+
+    # Dialogue lines from jarvis_local.py / main.py:
+    #   YOU    : "..."
+    #   JARVIS : "..."
+    #   JARVIS (Ollama) : "..."
+    #   SYSTEM : Activated via ...
+    m = _DIALOGUE_LINE.match(clean)
+    if m:
+        speaker = m.group(1).upper()
+        msg = m.group(2).strip().strip('"')
+        if speaker in ("YOU", "USER"):
+            return {"type": "user", "text": msg}
+        if speaker.startswith("JARVIS"):
+            return {"type": "jarvis", "text": msg}
+        return {"type": "status", "text": msg}
+
+    # Log status lines from jarvis_local.py: "[JARVIS] ..."
+    if clean.startswith("[JARVIS]"):
+        text = clean[len("[JARVIS]") :].strip()
+        if not text:
+            return None
+        low = text.lower()
+        if any(w in low for w in ("error", "failed", "exception", "traceback")):
+            return {"type": "error", "text": text}
+        return {"type": "status", "text": text}
+
+    # Legacy tag support
+    for tag, kind in _TAGS:
+        if tag in clean:
+            text = re.sub(r"^\[.*?\]\s*", "", clean).strip().strip('"')
+            return {"type": kind, "text": text}
+
+    if len(clean) > 400:
+        return None
+
+    return {"type": "system", "text": clean}
+
+
+def _safe_put(ev_or_json: dict | str):
+    msg = ev_or_json if isinstance(ev_or_json, str) else json.dumps(ev_or_json)
+    try:
+        _log_q.put_nowait(msg)
+    except queue.Full:
+        try:
+            _log_q.get_nowait()
+        except queue.Empty:
+            pass
+        try:
+            _log_q.put_nowait(msg)
+        except queue.Full:
+            pass
+
+
+# ══════════════════════════════════════════════════════════════════
+#  STDOUT READER
+# ══════════════════════════════════════════════════════════════════
+def _read(proc: subprocess.Popen):
+    first_output = True
+    try:
+        for raw in iter(proc.stdout.readline, ""):
+            if not raw:
+                break
+            print(raw, end="", flush=True)
+            if first_output:
+                first_output = False
+                _safe_put({"type": "__running__", "text": ""})
+            ev = _classify(raw)
+            if ev:
+                _safe_put(ev)
+    except Exception as e:
+        _safe_put({"type": "error", "text": f"reader: {e}"})
+    finally:
+        _safe_put({"type": "system", "text": "— JARVIS voice process ended —"})
+        _safe_put({"type": "__stopped__", "text": ""})
+
+
+# ══════════════════════════════════════════════════════════════════
+#  LIGHTWEIGHT TELEMETRY & OLLAMA HEALTH
+# ══════════════════════════════════════════════════════════════════
+def _check_ollama() -> tuple[bool, list[str]]:
+    host = (
+        os.environ.get("OLLAMA_BASE_URL")
+        or os.environ.get("OLLAMA_HOST")
+        or "http://localhost:11434"
+    ).rstrip("/")
+    try:
+        req = urllib.request.Request(f"{host}/api/tags", headers={"User-Agent": "Jarvis"})
+        with urllib.request.urlopen(req, timeout=1.2) as resp:
+            if resp.status == 200:
+                data = json.loads(resp.read().decode("utf-8"))
+                names = [m.get("name", "") for m in data.get("models", []) if m.get("name")]
+                return True, names
+    except Exception:
+        pass
+    return False, []
+
+
+def _get_telemetry() -> dict:
+    cpu_load = None
+    mem_percent = None
+    try:
+        import psutil
+
+        cpu_load = int(round(psutil.cpu_percent(interval=0.1)))
+        mem_percent = int(round(psutil.virtual_memory().percent))
+    except Exception:
+        pass
+
+    gpu_name = None
+    gpu_temp = None
+    gpu_util = None
+    try:
+        gpu_info = subprocess.check_output(
+            [
+                "nvidia-smi",
+                "--query-gpu=name,utilization.gpu,temperature.gpu",
+                "--format=csv,noheader,nounits",
+            ],
+            text=True,
+            timeout=1.5,
+        ).strip()
+        parts = [p.strip() for p in gpu_info.splitlines()[0].split(",")]
+        if len(parts) >= 3:
+            gpu_name = parts[0]
+            gpu_util = int(parts[1])
+            gpu_temp = int(parts[2])
+    except Exception:
+        pass
+
+    power_mode = "Balanced"
+    if sys.platform == "win32":
+        try:
+            scheme_out = subprocess.check_output(
+                ["powercfg", "/getactivescheme"], text=True, timeout=1.5
+            )
+            match = re.search(r"\((.*?)\)", scheme_out)
+            if match:
+                power_mode = match.group(1).strip()
+        except Exception:
+            pass
+
+    ollama_online, ollama_models = _check_ollama()
+    active_model = (
+        os.environ.get("LOCAL_LLM_MODEL")
+        or os.environ.get("OLLAMA_MODEL")
+        or "jarvis-3b"
+    )
+
+    return {
+        "cpu_load": cpu_load,
+        "mem_percent": mem_percent,
+        "gpu_name": gpu_name,
+        "gpu_util": gpu_util,
+        "gpu_temp": gpu_temp,
+        "power_mode": power_mode,
+        "ollama_online": ollama_online,
+        "ollama_models": ollama_models,
+        "model": active_model,
+        "gguf_present": os.path.exists(GGUF_FILE),
+    }
+
+
+def _speak_async(text: str) -> None:
+    """Lightweight non-blocking speech for web replies without loading XTTS v2."""
+    if not text:
+        return
+
+    def _run():
+        try:
+            if sys.platform == "win32":
+                escaped = text.replace("'", "''").replace('"', '`"')
+                ps_cmd = (
+                    "Add-Type -AssemblyName System.Speech; "
+                    "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                    "$s.Rate = 1; "
+                    f"$s.Speak('{escaped}')"
+                )
+                subprocess.run(
+                    ["powershell", "-NoProfile", "-Command", ps_cmd],
+                    check=False,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                return
+        except Exception:
+            pass
+        try:
+            import pyttsx3
+
+            eng = pyttsx3.init()
+            eng.say(text)
+            eng.runAndWait()
+        except Exception:
+            pass
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
+# ══════════════════════════════════════════════════════════════════
+#  WEB COMMAND EXECUTION (Deterministic Fast-Path + Local Ollama LLM)
+# ══════════════════════════════════════════════════════════════════
+def _execute_web_command(command: str) -> dict:
+    """
+    Executes a command submitted from the web dashboard without loading a second
+    copy of XTTS/Whisper in the Flask process. Uses deterministic fast paths for
+    instant local actions and falls back to core.router.route_command (Ollama).
+    """
+    t0 = time.perf_counter()
+    raw = (command or "").strip()
+    text = raw.lower()
+
+    if not raw:
+        return {"reply": "Command unrecognized, sir. Standing by.", "tool_called": None, "provider": "local", "latency_ms": 0.0}
+
+    # 1. Introduce yourself
+    if any(p in text for p in ("introduce yourself", "who are you", "tell me about yourself", "what are you")):
+        reply = (
+            "Allow me to introduce myself. I am Jarvis, a local virtual artificial intelligence "
+            "designed to assist you with desktop automation, system telemetry, and real-time operations. "
+            "All core modules are at your disposal, sir."
+        )
+        return {"reply": reply, "tool_called": None, "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+
+    # 2. Hardware telemetry
+    if any(p in text for p in ("system status", "hardware report", "system read", "cpu temp", "gpu temp", "power mode", "system health", "telemetry")):
+        d = _get_telemetry()
+        cpu_str = f"{d['cpu_load']}%" if d["cpu_load"] is not None else "unknown"
+        ram_str = f"{d['mem_percent']}%" if d["mem_percent"] is not None else "unknown"
+        gpu_str = f"{d['gpu_temp']}°C" if d["gpu_temp"] is not None else "N/A"
+        reply = (
+            f"Hardware telemetry report, sir. CPU at {cpu_str}, RAM at {ram_str}, "
+            f"GPU temperature {gpu_str}. Power profile is {d['power_mode']}. "
+            f"Ollama is {'online' if d['ollama_online'] else 'offline'}."
+        )
+        return {"reply": reply, "tool_called": "system_telemetry", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+
+    # 3. Time & Date
+    if any(p in text for p in ("what time is it", "tell me the time", "current time", "what's the time")):
+        reply = f"The current time is {datetime.datetime.now().strftime('%I:%M %p')}, sir."
+        return {"reply": reply, "tool_called": "clock", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+
+    if any(p in text for p in ("what date is it", "today's date", "what day is it", "what's the date", "what is today's date")):
+        reply = f"Today is {datetime.datetime.now().strftime('%A, %B %d, %Y')}, sir."
+        return {"reply": reply, "tool_called": "calendar", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+
+    # 4. YouTube / Spotify / Google quick search
+    yt_m = re.search(r"play\s+(.+?)(?:\s+video)?\s+on\s+youtube", text)
+    if yt_m:
+        title = re.sub(r"^(the|song|a)\s+", "", yt_m.group(1).strip()).strip()
+        webbrowser.open(f"https://www.youtube.com/results?search_query={urllib.parse.quote(title)}")
+        return {"reply": f"Searching YouTube for {title}, sir.", "tool_called": "youtube_search", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+
+    sp_m = re.search(r"play\s+(.+?)(?:\s+song)?\s+on\s+spotify", text)
+    if sp_m:
+        title = re.sub(r"^(the|song|a)\s+", "", sp_m.group(1).strip()).strip()
+        encoded = urllib.parse.quote(title)
+        try:
+            os.startfile(f"spotify:search:{encoded}")
+        except Exception:
+            webbrowser.open(f"https://open.spotify.com/search/{encoded}")
+        return {"reply": f"Searching Spotify for {title}, sir.", "tool_called": "spotify_search", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+
+    g_m = re.search(r"(?:search\s+(.+?)\s+on\s+google|search\s+google\s+for\s+(.+)|google\s+(.+))", text)
+    if g_m:
+        query = (g_m.group(1) or g_m.group(2) or g_m.group(3)).strip()
+        webbrowser.open(f"https://www.google.com/search?q={urllib.parse.quote(query)}")
+        return {"reply": f"Executing Google search for {query}, sir.", "tool_called": "google_search", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+
+    # 5. Quick app open
+    open_m = re.match(r"^\s*(?:please\s+)?(?:open|launch|start)\s+([a-zA-Z0-9_\-\s]{2,30})\s*$", text)
+    if open_m:
+        app_name = open_m.group(1).strip()
+        from tools import system_tools
+
+        res = system_tools.open_app(app_name)
+        if res != "App not found on system.":
+            return {"reply": res, "tool_called": "open_app", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
+
+    # 6. Local Ollama LLM + 17-tool router (core/router.py)
+    from core.router import route_command
+
+    result = route_command(raw, provider="auto", use_mock=False)
+    return {
+        "reply": result.get("reply") or "I couldn't process that request, sir.",
+        "tool_called": result.get("tool_called"),
+        "provider": result.get("provider", "ollama"),
+        "model": result.get("model"),
+        "error": result.get("error"),
+        "latency_ms": result.get("total_ms", round((time.perf_counter() - t0) * 1000, 1)),
+    }
+
+
+# ══════════════════════════════════════════════════════════════════
+#  SSE STREAM
+# ══════════════════════════════════════════════════════════════════
+def _event_stream():
+    yield "data: " + json.dumps({
+        "type": "system",
+        "text": "Dashboard connected — type a command below or click ▶ Start Voice Loop.",
+    }) + "\n\n"
+    with _proc_lock:
+        running = _proc is not None and _proc.poll() is None
+    if running:
+        yield "data: " + json.dumps({"type": "__running__", "text": ""}) + "\n\n"
+    while True:
+        try:
+            msg = _log_q.get(timeout=18)
+            yield f"data: {msg}\n\n"
+        except queue.Empty:
+            yield "data: " + json.dumps({"type": "ping", "text": ""}) + "\n\n"
+
+
+# ══════════════════════════════════════════════════════════════════
+#  REST ROUTES
+# ══════════════════════════════════════════════════════════════════
+@app.route("/stream")
+def stream():
+    return Response(
+        _event_stream(),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.route("/start", methods=["POST"])
+def start_jarvis():
+    global _proc
+    with _proc_lock:
+        if _proc and _proc.poll() is None:
+            return jsonify({"ok": False, "msg": "JARVIS voice loop is already running."})
+        if not os.path.exists(JARVIS_SCRIPT):
+            return jsonify({"ok": False, "msg": f"main.py not found: {JARVIS_SCRIPT}"})
+        try:
+            env = {
+                **os.environ,
+                "PYTHONUNBUFFERED": "1",
+                "PYTHONIOENCODING": "utf-8",
+            }
+            _proc = subprocess.Popen(
+                [sys.executable, "-u", JARVIS_SCRIPT, "--mode", "local"],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+                env=env,
+                encoding="utf-8",
+                errors="replace",
+                cwd=ROOT,
+            )
+            threading.Thread(target=_read, args=(_proc,), daemon=True).start()
+            return jsonify({"ok": True, "msg": "JARVIS local voice loop started!"})
+        except Exception as e:
+            return jsonify({"ok": False, "msg": str(e)})
+
+
+@app.route("/stop", methods=["POST"])
+def stop_jarvis():
+    global _proc
+    with _proc_lock:
+        if _proc is None or _proc.poll() is not None:
+            return jsonify({"ok": False, "msg": "JARVIS voice loop is not running."})
+        try:
+            _proc.terminate()
+            try:
+                _proc.wait(timeout=6)
+            except subprocess.TimeoutExpired:
+                _proc.kill()
+                _proc.wait(timeout=3)
+            return jsonify({"ok": True, "msg": "JARVIS voice loop stopped."})
+        except Exception as e:
+            return jsonify({"ok": False, "msg": f"Stop failed: {e}"})
+
+
+@app.route("/status")
+def status():
+    with _proc_lock:
+        running = _proc is not None and _proc.poll() is None
+    ollama_online, _ = _check_ollama()
+    return jsonify({
+        "running": running,
+        "ollama_online": ollama_online,
+        "model": os.environ.get("LOCAL_LLM_MODEL") or os.environ.get("OLLAMA_MODEL", "jarvis-3b"),
+    })
+
+
+@app.route("/telemetry")
+def telemetry():
+    return jsonify(_get_telemetry())
+
+
+@app.route("/command", methods=["POST"])
+def command():
+    data = request.get_json(silent=True) or {}
+    text = (data.get("command") or "").strip()
+    speak_reply = bool(data.get("speak", False))
+    if not text:
+        return jsonify({"ok": False, "msg": "Please enter a command."}), 400
+
+    _safe_put({"type": "user", "text": text})
+    try:
+        with _cmd_lock:
+            res = _execute_web_command(text)
+        reply = res.get("reply", "")
+        tool_called = res.get("tool_called")
+        latency_ms = res.get("latency_ms", 0.0)
+        if tool_called:
+            _safe_put({"type": "status", "text": f"Tool: {tool_called} ({latency_ms} ms)"})
+        if res.get("error"):
+            _safe_put({"type": "error", "text": str(res["error"])})
+        _safe_put({"type": "jarvis", "text": reply})
+        if speak_reply and reply:
+            _speak_async(reply)
+        return jsonify({"ok": True, **res})
+    except Exception as e:
+        err = f"Command execution failed: {e}"
+        _safe_put({"type": "error", "text": err})
+        return jsonify({"ok": False, "msg": err}), 500
+
+
+@app.route("/")
+def index():
+    if os.path.exists(WEBSITE_HTML):
+        with open(WEBSITE_HTML, "r", encoding="utf-8") as f:
+            return Response(f.read(), mimetype="text/html; charset=utf-8")
+    return Response("<h1>jarvis_website.html not found</h1>", status=404, mimetype="text/html")
+
+
+if __name__ == "__main__":
+    print("\n" + "=" * 64)
+    print("  J.A.R.V.I.S  —  Local AI Website + Live Dashboard")
+    print("  PDA College of Engineering, Kalaburagi")
+    print("=" * 64)
+    print(f"\n  Assistant  ->  {JARVIS_SCRIPT} (--mode local)")
+    print(f"  Frontend   ->  {WEBSITE_HTML}")
+    print(f"  GGUF       ->  {'Found' if os.path.exists(GGUF_FILE) else 'Missing'} ({os.path.basename(GGUF_FILE)})")
+    print("  Website    ->  http://localhost:5000")
+    print("=" * 64 + "\n")
+
+    def _open():
+        time.sleep(1.2)
+        webbrowser.open("http://localhost:5000")
+
+    threading.Thread(target=_open, daemon=True).start()
+    app.run(host="0.0.0.0", port=5000, threaded=True, debug=False)

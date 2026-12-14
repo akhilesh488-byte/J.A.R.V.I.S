@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>J.A.R.V.I.S — Local AI Assistant | PDA College of Engineering</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600;700&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --cream:#faf7f2; --sage:#d4e4d0; --mist:#e8f0f5; --lavend:#e9e4f0;
+      --blush:#f5e8e4; --sky:#c8dff0; --ink:#2c3a47; --ink2:#4a5a6a; --ink3:#7a8a9a;
+      --accent:#5b8fa8; --accent2:#8a7fac; --accent3:#a8897f; --green:#6b9e7a;
+      --red:#c07070; --amber:#c09a40; --trans:0.35s cubic-bezier(.4,0,.2,1);
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    html{scroll-behavior:smooth;font-size:16px}
+    body{font-family:'DM Sans',sans-serif;background:var(--cream);color:var(--ink);overflow-x:hidden}
+    ::-webkit-scrollbar{width:6px}
+    ::-webkit-scrollbar-track{background:var(--cream)}
+    ::-webkit-scrollbar-thumb{background:var(--accent);border-radius:3px}
+
+    /* NAV */
+    nav{position:fixed;top:0;left:0;right:0;z-index:999;display:flex;align-items:center;justify-content:space-between;padding:1rem 2.5rem;background:rgba(250,247,242,0.88);backdrop-filter:blur(14px);border-bottom:1px solid rgba(91,143,168,0.12)}
+    .nav-brand{display:flex;align-items:center;gap:.75rem}
+    .nav-logo{width:40px;height:40px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Cormorant Garamond',serif;font-weight:700;color:#fff;font-size:1rem;letter-spacing:1px}
+    .nav-title{font-family:'Cormorant Garamond',serif;font-size:1.4rem;font-weight:600}
+    .nav-links{display:flex;gap:2rem;list-style:none}
+    .nav-links a{text-decoration:none;color:var(--ink2);font-size:.875rem;font-weight:500;transition:color var(--trans)}
+    .nav-links a:hover{color:var(--accent)}
+    .nav-cta{padding:.5rem 1.25rem;background:var(--accent);color:#fff;border-radius:2rem;font-size:.85rem;font-weight:500;text-decoration:none;transition:background var(--trans),transform var(--trans)}
+    .nav-cta:hover{background:var(--accent2);transform:translateY(-1px)}
+
+    /* HERO */
+    .hero{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:7rem 2rem 4rem;position:relative;overflow:hidden}
+    .blob{position:absolute;border-radius:50%;filter:blur(70px);opacity:.38;animation:float 8s ease-in-out infinite;pointer-events:none}
+    .blob1{width:420px;height:420px;background:var(--sage);top:-100px;left:-120px;animation-delay:0s}
+    .blob2{width:380px;height:380px;background:var(--lavend);bottom:-80px;right:-80px;animation-delay:-3s}
+    .blob3{width:300px;height:300px;background:var(--sky);top:40%;left:60%;animation-delay:-5s}
+    .blob4{width:250px;height:250px;background:var(--blush);top:20%;left:5%;animation-delay:-2s}
+    @keyframes float{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(20px,-30px) scale(1.04)}66%{transform:translate(-15px,20px) scale(.97)}}
+    .particles{position:absolute;inset:0;pointer-events:none}
+    .particle{position:absolute;width:5px;height:5px;border-radius:50%;background:var(--accent);opacity:0;animation:rise var(--d,12s) var(--del,0s) ease-in infinite}
+    @keyframes rise{0%{opacity:0;transform:translateY(0) scale(.5)}20%{opacity:.4}80%{opacity:.15}100%{opacity:0;transform:translateY(-100vh) scale(1.5)}}
+    .college-badge{display:inline-flex;align-items:center;gap:.6rem;padding:.4rem 1.1rem;background:rgba(91,143,168,.1);border:1px solid rgba(91,143,168,.25);border-radius:2rem;margin-bottom:1.8rem;font-size:.8rem;color:var(--accent);font-weight:500;letter-spacing:.5px;animation:fadeUp .8s ease both}
+    h1.hero-title{font-family:'Cormorant Garamond',serif;font-size:clamp(3.5rem,9vw,7rem);font-weight:300;line-height:1;letter-spacing:-2px;margin-bottom:.4rem;animation:fadeUp .9s .1s ease both}
+    h1.hero-title span{background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-weight:700}
+    .hero-sub{font-size:.85rem;letter-spacing:3px;color:var(--ink3);text-transform:uppercase;margin-bottom:1.5rem;font-family:'DM Mono',monospace;animation:fadeUp .9s .2s ease both}
+    .hero-desc{max-width:600px;font-size:1.05rem;color:var(--ink2);line-height:1.7;margin:0 auto 2.5rem;animation:fadeUp .9s .3s ease both}
+    .hero-btns{display:flex;gap:1rem;flex-wrap:wrap;justify-content:center;animation:fadeUp .9s .4s ease both}
+    .btn-hero{padding:.75rem 2rem;border-radius:2rem;font-size:.95rem;font-weight:500;text-decoration:none;cursor:pointer;border:none;transition:transform var(--trans),box-shadow var(--trans)}
+    .btn-hero:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.12)}
+    .btn-primary{background:var(--accent);color:#fff}
+    .btn-secondary{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+    .hero-ring{margin-top:3rem;width:140px;height:140px;border-radius:50%;border:2px dashed rgba(91,143,168,.3);display:flex;align-items:center;justify-content:center;position:relative;animation:spin 20s linear infinite,fadeUp 1s .5s ease both}
+    .hero-ring::before{content:'';position:absolute;inset:-10px;border-radius:50%;border:1.5px solid transparent;border-top-color:var(--accent);border-right-color:var(--accent2);animation:spin 3s linear infinite}
+    .hero-ring-inner{width:110px;height:110px;border-radius:50%;background:linear-gradient(135deg,rgba(91,143,168,.1),rgba(138,127,172,.1));display:flex;align-items:center;justify-content:center;font-family:'Cormorant Garamond',serif;font-size:1.15rem;color:var(--accent);font-weight:600}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    @keyframes fadeUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+
+    /* SECTIONS */
+    section{padding:5rem 2rem}
+    .section-inner{max-width:1100px;margin:0 auto}
+    .section-label{font-family:'DM Mono',monospace;font-size:.72rem;letter-spacing:3px;text-transform:uppercase;color:var(--accent);margin-bottom:.6rem}
+    .section-title{font-family:'Cormorant Garamond',serif;font-size:clamp(2.2rem,5vw,3.4rem);font-weight:600;line-height:1.1;margin-bottom:1rem}
+    .section-body{font-size:1rem;color:var(--ink2);line-height:1.75;max-width:680px}
+    .reveal{opacity:0;transform:translateY(30px);transition:opacity .7s ease,transform .7s ease}
+    .reveal.in{opacity:1;transform:translateY(0)}
+
+    /* FEATURES */
+    #features{background:var(--mist)}
+    .features-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1.5rem;margin-top:3rem}
+    .feature-card{background:#fff;border-radius:1.25rem;padding:1.75rem;border:1px solid rgba(91,143,168,.1);transition:transform var(--trans),box-shadow var(--trans)}
+    .feature-card:hover{transform:translateY(-4px);box-shadow:0 16px 40px rgba(91,143,168,.12)}
+    .feature-icon{width:48px;height:48px;border-radius:.75rem;display:flex;align-items:center;justify-content:center;font-size:1.5rem;margin-bottom:1rem}
+    .feature-icon.blue{background:rgba(91,143,168,.12)}.feature-icon.purple{background:rgba(138,127,172,.12)}
+    .feature-icon.green{background:rgba(107,158,122,.12)}.feature-icon.peach{background:rgba(168,137,127,.12)}
+    .feature-icon.sky{background:rgba(200,223,240,.35)}.feature-icon.rose{background:rgba(245,232,228,.5)}
+    .feature-card h3{font-family:'Cormorant Garamond',serif;font-size:1.25rem;margin-bottom:.5rem}
+    .feature-card p{font-size:.88rem;color:var(--ink2);line-height:1.6}
+
+    /* LOCAL MODEL & VOICE */
+    #voice-config{background:var(--blush)}
+    .voice-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem;margin-top:2rem}
+    .voice-card{background:#fff;border-radius:1rem;padding:1.2rem;text-align:center;cursor:pointer;border:2px solid transparent;transition:all var(--trans)}
+    .voice-card:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.08)}
+    .voice-card.selected{border-color:var(--accent);background:rgba(91,143,168,.05)}
+    .voice-avatar{width:54px;height:54px;border-radius:50%;margin:0 auto .6rem;display:flex;align-items:center;justify-content:center;font-size:1.6rem}
+    .voice-card h4{font-size:.95rem;font-weight:600;margin-bottom:.2rem}
+    .voice-card p{font-size:.78rem;color:var(--ink3)}
+    .voice-badge{display:inline-block;margin-top:.45rem;padding:.2rem .65rem;border-radius:2rem;font-size:.68rem;font-weight:600;letter-spacing:.5px}
+    .voice-badge.local{background:rgba(107,158,122,.15);color:var(--green)}
+    .voice-badge.cloud{background:rgba(91,143,168,.12);color:var(--accent)}
+    .voice-preview{margin-top:2rem;padding:1.5rem;background:#fff;border-radius:1.25rem;display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap}
+    .waveform{display:flex;align-items:center;gap:3px;height:40px}
+    .wave-bar{width:4px;border-radius:2px;background:var(--accent);animation:wave var(--d,.4s) ease-in-out infinite alternate;opacity:.5}
+    @keyframes wave{from{height:4px;opacity:.3}to{height:var(--h,28px);opacity:.9}}
+    .voice-info{flex:1}
+    .voice-info strong{display:block;font-family:'Cormorant Garamond',serif;font-size:1.2rem}
+    .voice-info span{font-size:.82rem;color:var(--ink3)}
+    .copy-config{padding:.6rem 1.4rem;border-radius:2rem;background:var(--accent);color:#fff;font-size:.82rem;font-weight:500;border:none;cursor:pointer;transition:all var(--trans)}
+    .copy-config:hover{background:var(--accent2);transform:translateY(-1px)}
+
+    /* PROJECT */
+    #project{background:var(--sage)}
+    .project-inner{display:grid;grid-template-columns:1fr 1fr;gap:3rem;align-items:center;margin-top:2.5rem}
+    @media(max-width:760px){.project-inner{grid-template-columns:1fr}}
+    .project-text p{font-size:.95rem;color:var(--ink2);line-height:1.8;margin-bottom:1rem}
+    .tech-pills{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:1.25rem}
+    .pill{padding:.35rem .9rem;border-radius:2rem;font-size:.78rem;font-weight:500;background:rgba(107,158,122,.15);color:#4a7a5a}
+    .arch-card{background:#fff;border-radius:1.5rem;padding:2rem;border:1px solid rgba(107,158,122,.2)}
+    .arch-title{font-family:'Cormorant Garamond',serif;font-size:1.2rem;margin-bottom:1.25rem}
+    .arch-row{display:flex;align-items:center;gap:.75rem;padding:.6rem 0;border-bottom:1px dashed rgba(107,158,122,.2)}
+    .arch-row:last-child{border-bottom:none}
+    .arch-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+    .arch-row span{font-size:.85rem;color:var(--ink2);text-align:right}
+    .arch-row strong{font-size:.85rem;color:var(--ink);margin-right:auto}
+
+    /* TEAM */
+    #team{background:var(--cream)}
+    .college-info{display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;padding:1.75rem;background:#fff;border-radius:1.25rem;border:1px solid rgba(91,143,168,.15);margin-bottom:3rem}
+    .college-logo{width:70px;height:70px;border-radius:50%;border:3px solid rgba(91,143,168,.2);display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1a4a7a,#2a6aaa);font-family:'Cormorant Garamond',serif;font-size:1rem;font-weight:700;color:#fff;text-align:center;line-height:1.2;flex-shrink:0}
+    .college-details h3{font-family:'Cormorant Garamond',serif;font-size:1.35rem}
+    .college-details p{font-size:.82rem;color:var(--ink2);margin-top:.25rem}
+    .college-details a{font-size:.8rem;color:var(--accent);text-decoration:none}
+    .team-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1.5rem}
+    .team-card{background:#fff;border-radius:1.25rem;padding:1.75rem;text-align:center;border:1px solid rgba(91,143,168,.1);transition:transform var(--trans),box-shadow var(--trans)}
+    .team-card:hover{transform:translateY(-4px);box-shadow:0 16px 40px rgba(91,143,168,.1)}
+    .team-avatar{width:64px;height:64px;border-radius:50%;margin:0 auto .85rem;display:flex;align-items:center;justify-content:center;font-size:1.6rem;border:2px solid rgba(91,143,168,.15)}
+    .team-card h4{font-family:'Cormorant Garamond',serif;font-size:1.15rem;margin-bottom:.25rem}
+    .team-card p{font-size:.8rem;color:var(--ink3)}
+    .team-card .role{display:inline-block;margin-top:.5rem;padding:.2rem .65rem;border-radius:2rem;font-size:.72rem;font-weight:600;background:rgba(91,143,168,.1);color:var(--accent)}
+
+    /* ═══════════ DASHBOARD ═══════════ */
+    #dashboard{background:var(--ink);padding:4rem 0 0;position:relative}
+    .dash-header{text-align:center;padding:0 2rem 2rem}
+    .dash-header .section-label{color:var(--sky)}
+    .dash-header .section-title{color:#fff}
+    .dash-header .section-body{color:rgba(255,255,255,.65);margin:0 auto}
+    .dash-controls{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;justify-content:center;padding:0 2rem 1.5rem}
+    .d-btn{padding:.55rem 1.4rem;border-radius:2rem;border:none;font-size:.85rem;font-weight:600;font-family:'DM Sans',sans-serif;cursor:pointer;display:flex;align-items:center;gap:.4rem;transition:transform .18s,box-shadow .18s,opacity .18s}
+    .d-btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 6px 18px rgba(0,0,0,.25)}
+    .d-btn:disabled{opacity:.32;cursor:not-allowed;transform:none!important}
+    .d-btn.go{background:var(--green);color:#fff}
+    .d-btn.stp{background:var(--red);color:#fff}
+    .d-btn.clr{background:rgba(255,255,255,.1);color:rgba(255,255,255,.75)}
+    .d-spin{width:12px;height:12px;border-radius:50%;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;animation:spin .6s linear infinite;display:none}
+    .d-btn.loading .d-spin{display:block}
+    .d-btn.loading .d-lbl{display:none}
+    .dash-pill{display:inline-flex;align-items:center;gap:.4rem;padding:.3rem .9rem;border-radius:2rem;font-size:.75rem;font-weight:500;background:rgba(192,112,112,.18);color:#f0a0a0;transition:background .35s,color .35s}
+    .dash-pill.starting{background:rgba(192,154,64,.2);color:#f0d090}
+    .dash-pill.online{background:rgba(107,158,122,.2);color:#90d0a0}
+    .dash-pill .dp-dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+    .dash-pill.online .dp-dot{animation:dotP 1.5s ease-in-out infinite}
+    .dash-pill.starting .dp-dot{animation:dotB .65s ease-in-out infinite alternate}
+    @keyframes dotP{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.7)}}
+    @keyframes dotB{from{opacity:.2}to{opacity:1}}
+
+    .speak-toggle{display:inline-flex;align-items:center;gap:.4rem;font-size:.8rem;color:rgba(255,255,255,.72);cursor:pointer;padding:.35rem .8rem;background:rgba(255,255,255,.06);border-radius:2rem;user-select:none}
+    .speak-toggle input{accent-color:var(--accent);cursor:pointer}
+
+    .dash-body{display:grid;grid-template-columns:1fr 300px;min-height:560px;border-top:1px solid rgba(255,255,255,.06)}
+    @media(max-width:760px){.dash-body{grid-template-columns:1fr;min-height:auto}}
+
+    .dash-term-wrap{position:relative;display:flex;flex-direction:column;background:#1a242f;min-height:460px;max-height:620px;overflow:hidden}
+    .dash-term-hdr{display:flex;align-items:center;gap:.4rem;padding:.65rem 1rem;background:rgba(0,0,0,.25);border-bottom:1px solid rgba(255,255,255,.05);flex-shrink:0}
+    .tt{width:9px;height:9px;border-radius:50%}
+    .tt.r{background:#f08080}.tt.y{background:#f0d080}.tt.g{background:#80c080}
+    .t-lbl{font-family:'DM Mono',monospace;font-size:.67rem;color:rgba(255,255,255,.35);margin-left:.3rem}
+    .t-cnt{margin-left:auto;font-family:'DM Mono',monospace;font-size:.65rem;color:rgba(255,255,255,.3)}
+
+    .dash-terminal{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:.9rem;display:flex;flex-direction:column;gap:.3rem;scroll-behavior:smooth;position:relative;z-index:2}
+    .dash-terminal::-webkit-scrollbar{width:4px}
+    .dash-terminal::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:2px}
+
+    /* WEB COMMAND BAR */
+    .cmd-bar{display:flex;flex-direction:column;gap:.55rem;padding:.8rem 1rem;background:rgba(0,0,0,.28);border-top:1px solid rgba(255,255,255,.07);z-index:3}
+    .cmd-chips{display:flex;gap:.45rem;flex-wrap:wrap}
+    .cmd-chip{padding:.25rem .7rem;border-radius:1rem;background:rgba(255,255,255,.07);color:rgba(255,255,255,.72);font-size:.72rem;border:1px solid rgba(255,255,255,.08);cursor:pointer;transition:background .2s,color .2s}
+    .cmd-chip:hover{background:rgba(91,143,168,.28);color:#fff}
+    .cmd-form{display:flex;gap:.55rem}
+    .cmd-input{flex:1;padding:.65rem 1rem;border-radius:1.5rem;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff;font-family:'DM Sans',sans-serif;font-size:.88rem;outline:none;transition:border-color .2s}
+    .cmd-input:focus{border-color:var(--accent)}
+    .cmd-input::placeholder{color:rgba(255,255,255,.35)}
+    .cmd-send{padding:.65rem 1.35rem;border-radius:1.5rem;border:none;background:var(--accent);color:#fff;font-weight:600;font-size:.85rem;cursor:pointer;transition:background .2s,opacity .2s}
+    .cmd-send:hover:not(:disabled){background:var(--accent2)}
+    .cmd-send:disabled{opacity:.45;cursor:not-allowed}
+
+    /* MESSAGES */
+    .msg{display:flex;align-items:flex-start;gap:.5rem;padding:.48rem .75rem;border-radius:.65rem;animation:mIn .18s ease both;flex-shrink:0}
+    @keyframes mIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+    .mico{width:22px;height:22px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:.65rem;margin-top:1px}
+    .mbody{flex:1;min-width:0}
+    .mlbl{font-size:.58rem;font-weight:700;letter-spacing:.9px;text-transform:uppercase;margin-bottom:.07rem;opacity:.6}
+    .mtxt{font-size:.84rem;line-height:1.5;word-break:break-word;color:rgba(255,255,255,.88)}
+    .mts{font-size:.58rem;opacity:.3;margin-top:.06rem;font-family:'DM Mono',monospace}
+    .msg.jarvis{background:rgba(91,143,168,.14)}
+    .msg.jarvis .mico{background:rgba(91,143,168,.24);color:#8bc0d8}
+    .msg.jarvis .mlbl{color:#8bc0d8}
+    .msg.user{background:rgba(107,158,122,.12);border-left:2px solid var(--green)}
+    .msg.user .mico{background:rgba(107,158,122,.22);color:#90c8a0}
+    .msg.user .mlbl{color:#90c8a0}
+    .msg.user .mtxt{font-weight:500}
+    .msg.status{background:rgba(168,137,127,.09)}
+    .msg.status .mico{background:rgba(168,137,127,.2);color:#c8a898}
+    .msg.status .mlbl{color:#c8a898}
+    .msg.status .mtxt{font-family:'DM Mono',monospace;font-size:.73rem;color:rgba(255,255,255,.58)}
+    .msg.error{background:rgba(192,112,112,.12);border-left:2px solid var(--red)}
+    .msg.error .mico{background:rgba(192,112,112,.22);color:#e08080}
+    .msg.error .mlbl{color:#e08080}
+    .msg.system{background:transparent;padding:.12rem .35rem}
+    .msg.system .mtxt{font-family:'DM Mono',monospace;font-size:.69rem;color:rgba(255,255,255,.35);font-style:italic}
+
+    /* SIDEBAR */
+    .dash-sidebar{background:rgba(0,0,0,.25);border-left:1px solid rgba(255,255,255,.05);overflow-y:auto;overflow-x:hidden}
+    .dash-sidebar::-webkit-scrollbar{width:3px}
+    .sb-sec{padding:.85rem 1rem;border-bottom:1px solid rgba(255,255,255,.05)}
+    .sb-ttl{font-size:.6rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:rgba(255,255,255,.35);margin-bottom:.6rem}
+    .stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:.35rem}
+    .stat-box{background:rgba(255,255,255,.04);border-radius:.5rem;padding:.5rem .55rem}
+    .stat-val{font-family:'Cormorant Garamond',serif;font-size:1.3rem;font-weight:600;color:#fff;line-height:1.1;transition:transform .22s,color .22s}
+    .stat-val.bump{color:var(--accent);transform:scale(1.15)}
+    .stat-key{font-size:.62rem;color:rgba(255,255,255,.38);margin-top:.1rem}
+    .wake-box{background:rgba(255,255,255,.04);border-radius:.65rem;padding:.7rem;text-align:center}
+    .wake-word{font-family:'Cormorant Garamond',serif;font-size:1.4rem;font-weight:600;color:var(--accent);letter-spacing:1.5px}
+    .wake-sub{font-size:.65rem;color:rgba(255,255,255,.38);margin-top:.15rem}
+    .last-cmd{background:rgba(255,255,255,.04);border-radius:.65rem;padding:.62rem .74rem;font-size:.76rem;color:rgba(255,255,255,.65);font-style:italic;min-height:40px;word-break:break-word;line-height:1.42}
+    .model-badge{display:inline-flex;align-items:center;gap:.4rem;padding:.32rem .65rem;border-radius:.5rem;font-family:'DM Mono',monospace;font-size:.7rem;background:rgba(255,255,255,.05);color:rgba(255,255,255,.75);width:100%}
+    .model-dot{width:7px;height:7px;border-radius:50%;background:var(--red);flex-shrink:0}
+    .model-dot.up{background:var(--green)}
+    .legend{display:flex;flex-direction:column;gap:.28rem}
+    .leg-row{display:flex;align-items:center;gap:.42rem;font-size:.72rem;color:rgba(255,255,255,.5)}
+    .leg-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+
+    footer{background:#1a242f;color:rgba(255,255,255,.45);text-align:center;padding:2rem;font-size:.82rem;border-top:1px solid rgba(255,255,255,.05)}
+    footer strong{color:rgba(255,255,255,.8)}
+    footer a{color:rgba(91,143,168,.85);text-decoration:none}
+
+    .modal-overlay{position:fixed;inset:0;z-index:9999;background:rgba(44,58,71,.5);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity var(--trans)}
+    .modal-overlay.open{opacity:1;pointer-events:all}
+    .modal{background:#fff;border-radius:1.5rem;padding:2rem 2.5rem;max-width:460px;width:90%;transform:scale(.95);transition:transform var(--trans)}
+    .modal-overlay.open .modal{transform:scale(1)}
+    .modal h2{font-family:'Cormorant Garamond',serif;font-size:1.75rem;margin-bottom:.5rem}
+    .modal p{font-size:.88rem;color:var(--ink2);margin-bottom:1.25rem}
+    .code-block{background:var(--cream);border-radius:.75rem;padding:1rem;font-family:'DM Mono',monospace;font-size:.78rem;color:var(--ink);line-height:1.6;border:1px solid rgba(91,143,168,.15);white-space:pre-wrap;word-break:break-all}
+    .modal-close{margin-top:1.25rem;width:100%;padding:.65rem;border-radius:2rem;background:var(--accent);color:#fff;border:none;cursor:pointer;font-size:.9rem;font-weight:500}
+    .modal-close:hover{background:var(--accent2)}
+    @media(max-width:640px){nav{padding:.75rem 1.25rem}.nav-links{display:none}.hero-ring{display:none}}
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand">
+    <div class="nav-logo">J</div>
+    <span class="nav-title">J.A.R.V.I.S</span>
+  </div>
+  <ul class="nav-links">
+    <li><a href="#features">Features</a></li>
+    <li><a href="#voice-config">Local Stack</a></li>
+    <li><a href="#project">Architecture</a></li>
+    <li><a href="#team">Team</a></li>
+    <li><a href="#dashboard">Dashboard</a></li>
+  </ul>
+  <a href="#dashboard" class="nav-cta">Open Console →</a>
+</nav>
+
+<section class="hero" id="home">
+  <div class="blob blob1"></div><div class="blob blob2"></div><div class="blob blob3"></div><div class="blob blob4"></div>
+  <div class="particles" id="particles"></div>
+  <div class="college-badge">
+    <div style="width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#1a4a7a,#2a6aaa);display:flex;align-items:center;justify-content:center;font-size:.55rem;font-weight:800;color:#fff;font-family:serif">PDA</div>
+    <span>PDA College of Engineering, Kalaburagi</span>
+  </div>
+  <h1 class="hero-title">J·A·R·V·I·S<br><span>Local AI</span></h1>
+  <p class="hero-sub">Just A Rather Very Intelligent System</p>
+  <p class="hero-desc">An offline-first voice &amp; desktop AI assistant powered by a local <strong>Llama-3.2-3B</strong> model (<code>jarvis-3b</code> via Ollama), <strong>Faster-Whisper</strong> speech recognition, and <strong>Coqui XTTS v2</strong> voice cloning.</p>
+  <div class="hero-btns">
+    <a href="#dashboard" class="btn-hero btn-primary">▶ Launch Web Console</a>
+    <a href="#project" class="btn-hero btn-secondary">System Architecture</a>
+  </div>
+  <div class="hero-ring"><div class="hero-ring-inner">Local LLM</div></div>
+</section>
+
+<section id="features">
+  <div class="section-inner reveal">
+    <p class="section-label">What it can do</p>
+    <h2 class="section-title">Fully local, tool-capable AI</h2>
+    <p class="section-body">Built to run offline on your laptop GPU with deterministic desktop actions, 17 structured LLM tools, and real-time hardware diagnostics.</p>
+    <div class="features-grid">
+      <div class="feature-card"><div class="feature-icon green">🧠</div><h3>Local Ollama Brain</h3><p>Powered by <strong>jarvis-3b</strong> (<code>Llama-3.2-3B-Instruct.Q4_K_M.gguf</code>) with strict JSON tool validation and multi-turn execution.</p></div>
+      <div class="feature-card"><div class="feature-icon purple">🎙️</div><h3>Faster-Whisper STT</h3><p>Local <code>base.en</code> (<code>int8</code>) transcription with energy-based end-of-speech detection and pre-roll audio buffering.</p></div>
+      <div class="feature-card"><div class="feature-icon sky">🔊</div><h3>XTTS v2 Voice Cloning</h3><p>Synthesizes Jarvis's voice from <code>jarvis_sample.wav</code> with pre-cached instant responses and Windows SAPI5 fallback.</p></div>
+      <div class="feature-card"><div class="feature-icon blue">⚡</div><h3>Dual Wake + Web Console</h3><p>Activate hands-free with <em>"Hey Jarvis"</em> (<code>openWakeWord</code> / Porcupine), press <code>F2</code>, or type directly in the web dashboard.</p></div>
+      <div class="feature-card"><div class="feature-icon peach">🚀</div><h3>17 Desktop Tools</h3><p>Launch apps, control media, search Google/YouTube/Spotify, dictate notes, manage todos, alarms, and Google Workspace.</p></div>
+      <div class="feature-card"><div class="feature-icon rose">📊</div><h3>Live Telemetry</h3><p>Monitors CPU load, RAM usage, NVIDIA GPU temperature (<code>nvidia-smi</code>), and Windows Power Plan in real time.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="voice-config">
+  <div class="section-inner reveal">
+    <p class="section-label">Runtime Profiles</p>
+    <h2 class="section-title">Choose your local configuration</h2>
+    <p class="section-body">Select a runtime profile to preview its stack and copy the corresponding <code>.env</code> configuration.</p>
+    <div class="voice-grid" id="voiceGrid"></div>
+    <div class="voice-preview">
+      <div class="waveform" id="waveform"></div>
+      <div class="voice-info">
+        <strong id="selVoiceName">Local GPU (RTX / CUDA)</strong>
+        <span id="selVoiceDesc">jarvis-3b (Ollama) · Faster-Whisper CUDA · Coqui XTTS v2</span>
+      </div>
+      <button class="copy-config" onclick="copyConfig()">📋 Copy .env snippet</button>
+    </div>
+  </div>
+</section>
+
+<section id="project">
+  <div class="section-inner reveal">
+    <p class="section-label">About the project</p>
+    <h2 class="section-title">How Local J.A.R.V.I.S works</h2>
+    <div class="project-inner">
+      <div class="project-text">
+        <p>J.A.R.V.I.S. is a Python-based local AI desktop assistant created as a B.E. AIML capstone project. It combines offline speech recognition, neural voice cloning, and local LLM tool-calling into one responsive system.</p>
+        <p>Incoming commands first check fast deterministic local handlers (apps, media, telemetry, time) and then route through <strong>OllamaManagerClient</strong> (<code>jarvis-3b</code>) with strict schema validation across 17 registered tools.</p>
+        <p>This web dashboard connects directly to <code>server.py</code> via Server-Sent Events (SSE) so you can start/stop the voice loop, send commands from the browser, and monitor live hardware telemetry.</p>
+        <div class="tech-pills">
+          <span class="pill">Python 3.12</span><span class="pill">Ollama (jarvis-3b)</span><span class="pill">Faster-Whisper</span>
+          <span class="pill">Coqui XTTS v2</span><span class="pill">openWakeWord</span>
+          <span class="pill">PyTorch CUDA</span><span class="pill">Flask + SSE</span>
+        </div>
+      </div>
+      <div class="arch-card">
+        <div class="arch-title">System Architecture</div>
+        <div class="arch-row"><div class="arch-dot" style="background:var(--accent)"></div><strong>DualActivation</strong><span>"Hey Jarvis" / F2 / Web</span></div>
+        <div class="arch-row"><div class="arch-dot" style="background:var(--accent2)"></div><strong>SpeechRecognizer</strong><span>Faster-Whisper (int8)</span></div>
+        <div class="arch-row"><div class="arch-dot" style="background:var(--green)"></div><strong>OllamaManagerClient</strong><span>jarvis-3b + 17 tools</span></div>
+        <div class="arch-row"><div class="arch-dot" style="background:var(--accent3)"></div><strong>VoiceSynthesizer</strong><span>XTTS v2 + WAV Cache</span></div>
+        <div class="arch-row"><div class="arch-dot" style="background:#a08060"></div><strong>ToolRegistry</strong><span>Apps, Media, Todos, Notes</span></div>
+        <div class="arch-row"><div class="arch-dot" style="background:#80a0c0"></div><strong>Flask Dashboard</strong><span>/command + /stream + /telemetry</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="team">
+  <div class="section-inner reveal">
+    <p class="section-label">The people behind it</p>
+    <h2 class="section-title">Credits &amp; Team</h2>
+    <p class="section-body" style="margin-bottom:2rem">A college project by B.E. Artificial Intelligence &amp; Machine Learning students from PDA College of Engineering, Kalaburagi.</p>
+    <div class="college-info">
+      <div class="college-logo">PDA<br><span style="font-size:.55rem;font-weight:400">CEK</span></div>
+      <div class="college-details">
+        <h3>HKE Society's Poojya Doddappa Appa College of Engineering</h3>
+        <p>Aiwan-E-Shahi Area, Kalaburagi – 585102, Karnataka, India · Est. 1958</p>
+        <p style="margin-top:.3rem">Affiliated to <strong>Visvesvaraya Technological University</strong> · Approved by <strong>AICTE</strong></p>
+        <a href="https://www.pdacek.ac.in" target="_blank">www.pdacek.ac.in ↗</a>
+      </div>
+    </div>
+    <div class="team-grid" id="teamGrid"></div>
+  </div>
+</section>
+
+<!-- DASHBOARD SECTION -->
+<section id="dashboard">
+  <div class="dash-header reveal">
+    <p class="section-label">Live Control</p>
+    <h2 class="section-title">J.A.R.V.I.S. Web Console</h2>
+    <p class="section-body">Type commands directly below to interact with Local J.A.R.V.I.S., or start the background voice loop for hands-free wake word &amp; F2 hotkey activation.</p>
+  </div>
+
+  <div class="dash-controls">
+    <div class="dash-pill" id="dashPill"><div class="dp-dot"></div><span id="dashPillTxt">Voice Loop Offline</span></div>
+    <button class="d-btn go"  id="dBtnGo"  onclick="doStart()"><span class="d-lbl">▶ Start Voice Loop</span><span class="d-spin"></span></button>
+    <button class="d-btn stp" id="dBtnStp" onclick="doStop()"  disabled><span class="d-lbl">■ Stop Voice Loop</span><span class="d-spin"></span></button>
+    <button class="d-btn clr" onclick="clearLog()">Clear Log</button>
+    <label class="speak-toggle"><input type="checkbox" id="speakToggle" checked/> Speak Web Replies</label>
+  </div>
+
+  <div class="dash-body">
+    <div class="dash-term-wrap">
+      <div class="dash-term-hdr">
+        <div class="tt r"></div><div class="tt y"></div><div class="tt g"></div>
+        <span class="t-lbl">jarvis local stream</span>
+        <span class="t-cnt" id="tCnt">0 messages</span>
+      </div>
+
+      <div class="dash-terminal" id="dashTerminal"></div>
+
+      <div class="cmd-bar">
+        <div class="cmd-chips">
+          <button type="button" class="cmd-chip" onclick="sendQuick('Introduce yourself')">Introduce yourself</button>
+          <button type="button" class="cmd-chip" onclick="sendQuick('System status')">System status</button>
+          <button type="button" class="cmd-chip" onclick="sendQuick('What time is it?')">What time is it?</button>
+          <button type="button" class="cmd-chip" onclick="sendQuick('List my todos')">List todos</button>
+          <button type="button" class="cmd-chip" onclick="sendQuick('Open notepad')">Open notepad</button>
+        </div>
+        <form class="cmd-form" onsubmit="sendCommand(event)">
+          <input type="text" class="cmd-input" id="cmdInput" placeholder="Type a command for J.A.R.V.I.S. (e.g. 'system status', 'add buy milk to my todo list')…" autocomplete="off"/>
+          <button type="submit" class="cmd-send" id="cmdSendBtn">Send</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="dash-sidebar">
+      <div class="sb-sec">
+        <div class="sb-ttl">Local Brain (Ollama)</div>
+        <div class="model-badge">
+          <span class="model-dot" id="ollamaDot"></span>
+          <span id="ollamaTxt">Checking Ollama…</span>
+        </div>
+      </div>
+
+      <div class="sb-sec">
+        <div class="sb-ttl">Live Hardware Telemetry</div>
+        <div class="stats-grid">
+          <div class="stat-box"><div class="stat-val" id="telCpu">--</div><div class="stat-key">CPU Load</div></div>
+          <div class="stat-box"><div class="stat-val" id="telRam">--</div><div class="stat-key">RAM Used</div></div>
+          <div class="stat-box"><div class="stat-val" id="telGpu">--</div><div class="stat-key">GPU Temp</div></div>
+          <div class="stat-box"><div class="stat-val" id="telPow" style="font-size:.95rem">--</div><div class="stat-key">Power Plan</div></div>
+        </div>
+      </div>
+
+      <div class="sb-sec">
+        <div class="sb-ttl">Session Stats</div>
+        <div class="stats-grid">
+          <div class="stat-box"><div class="stat-val" id="sC">0</div><div class="stat-key">Commands</div></div>
+          <div class="stat-box"><div class="stat-val" id="sR">0</div><div class="stat-key">Replies</div></div>
+          <div class="stat-box"><div class="stat-val" id="sT">0</div><div class="stat-key">Status/Tools</div></div>
+          <div class="stat-box"><div class="stat-val" id="sE">0</div><div class="stat-key">Errors</div></div>
+        </div>
+      </div>
+
+      <div class="sb-sec">
+        <div class="sb-ttl">Activation</div>
+        <div class="wake-box">
+          <div class="wake-word">HEY JARVIS</div>
+          <div class="wake-sub">Voice Wake · F2 Hotkey · Web Console</div>
+        </div>
+      </div>
+
+      <div class="sb-sec">
+        <div class="sb-ttl">Last Command</div>
+        <div class="last-cmd" id="lastCmd">Nothing sent yet…</div>
+      </div>
+
+      <div class="sb-sec">
+        <div class="sb-ttl">Legend</div>
+        <div class="legend">
+          <div class="leg-row"><div class="leg-dot" style="background:#8bc0d8"></div>JARVIS reply</div>
+          <div class="leg-row"><div class="leg-dot" style="background:#90c8a0"></div>Your command</div>
+          <div class="leg-row"><div class="leg-dot" style="background:#c8a898"></div>Tool / Status</div>
+          <div class="leg-row"><div class="leg-dot" style="background:#e08080"></div>Error</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>Built by <strong>Akhilesh, Channaveer &amp; Mallikarjun</strong> · B.E. AIML · <strong>PDA College of Engineering, Kalaburagi</strong></p>
+  <p style="margin-top:.5rem">Powered by <strong>Ollama (jarvis-3b)</strong> · <strong>Faster-Whisper</strong> · <strong>Coqui XTTS v2</strong> · <strong>Flask</strong></p>
+</footer>
+
+<div class="modal-overlay" id="configModal">
+  <div class="modal">
+    <h2>.env Configuration</h2>
+    <p>Add these lines to your <code>.env</code> file in the project root:</p>
+    <div class="code-block" id="codeSnippet"></div>
+    <button class="modal-close" onclick="document.getElementById('configModal').classList.remove('open')">Done ✓</button>
+  </div>
+</div>
+
+<script>
+/* PARTICLES */
+(function(){
+  const el=document.getElementById('particles');
+  for(let i=0;i<22;i++){
+    const p=document.createElement('div');p.className='particle';
+    p.style.left=Math.random()*100+'%';p.style.bottom='-20px';
+    p.style.setProperty('--d',(10+Math.random()*14)+'s');
+    p.style.setProperty('--del',(Math.random()*10)+'s');
+    const h=[200,250,280,180][Math.floor(Math.random()*4)];
+    p.style.background=`hsl(${h},50%,70%)`;el.appendChild(p);
+  }
+})();
+
+/* WAVEFORM */
+(function(){
+  const wf=document.getElementById('waveform');
+  for(let i=0;i<18;i++){
+    const b=document.createElement('div');b.className='wave-bar';
+    b.style.setProperty('--d',(0.3+Math.random()*0.5)+'s');
+    b.style.setProperty('--h',(8+Math.random()*28)+'px');
+    b.style.animationDelay=(Math.random()*0.5)+'s';wf.appendChild(b);
+  }
+})();
+
+/* SCROLL REVEAL */
+const ro=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting)e.target.classList.add('in')})},{threshold:.12});
+document.querySelectorAll('.reveal').forEach(el=>ro.observe(el));
+
+/* LOCAL PROFILES */
+const PROFILES=[
+  {
+    id:'rtx_cuda',
+    name:'Local GPU (CUDA)',
+    emoji:'⚡',
+    badge:'local',
+    desc:'RTX 5070 · XTTS v2 + Whisper CUDA',
+    env:`LOCAL_LLM_MODEL=jarvis-3b\nWHISPER_MODEL_SIZE=base.en\nWHISPER_DEVICE=cuda\nWHISPER_COMPUTE_TYPE=int8_float16\nJARVIS_TTS_SPEED=1.05`
+  },
+  {
+    id:'cpu_lite',
+    name:'Local CPU (Lite)',
+    emoji:'💻',
+    badge:'local',
+    desc:'CPU int8 · SAPI5 / pyttsx3 Voice',
+    env:`LOCAL_LLM_MODEL=jarvis-3b\nWHISPER_MODEL_SIZE=small\nWHISPER_DEVICE=cpu\nWHISPER_COMPUTE_TYPE=int8\nJARVIS_MODE=text`
+  },
+  {
+    id:'hybrid',
+    name:'Local + Cloud Fallback',
+    emoji:'🌐',
+    badge:'cloud',
+    desc:'Ollama primary, Gemini/Claude backup',
+    env:`LOCAL_LLM_MODEL=jarvis-3b\nJARVIS_MODEL_PRIORITY=local,gemini,claude,openai\nGEMINI_API_KEY=your_key_here`
+  },
+];
+let selectedProfile='rtx_cuda';
+function renderProfiles(){
+  const g=document.getElementById('voiceGrid');g.innerHTML='';
+  PROFILES.forEach(p=>{
+    const c=document.createElement('div');c.className='voice-card'+(p.id===selectedProfile?' selected':'');
+    c.innerHTML=`<div class="voice-avatar" style="background:rgba(91,143,168,.1)">${p.emoji}</div><h4>${p.name}</h4><p>${p.desc}</p><span class="voice-badge ${p.badge}">${p.badge}</span>`;
+    c.onclick=()=>{selectedProfile=p.id;renderProfiles();document.getElementById('selVoiceName').textContent=p.name;document.getElementById('selVoiceDesc').textContent=p.desc;};
+    g.appendChild(c);
+  });
+}
+renderProfiles();
+function copyConfig(){
+  const prof=PROFILES.find(p=>p.id===selectedProfile)||PROFILES[0];
+  document.getElementById('codeSnippet').textContent=prof.env;
+  document.getElementById('configModal').classList.add('open');
+}
+
+/* TEAM */
+const TEAM=[
+  {name:'Akhilesh',role:'Project Lead & AI Integration',emoji:'🎓',bg:'rgba(91,143,168,.1)'},
+  {name:'Channaveer',role:'Vision & Hardware Integration',emoji:'👁️',bg:'rgba(138,127,172,.1)'},
+  {name:'Mallikarjun',role:'Voice Systems & Backend',emoji:'🎙️',bg:'rgba(107,158,122,.1)'},
+];
+(function(){
+  const g=document.getElementById('teamGrid');
+  TEAM.forEach(m=>{
+    const c=document.createElement('div');c.className='team-card';
+    c.innerHTML=`<div class="team-avatar" style="background:${m.bg}">${m.emoji}</div><h4>${m.name}</h4><p>${m.role}</p><span class="role">B.E. AIML · PDA CEK</span>`;
+    g.appendChild(c);
+  });
+})();
+
+/* ════════════════════ DASHBOARD LOGIC ════════════════════ */
+const dashTerminal = document.getElementById('dashTerminal');
+const dashPill     = document.getElementById('dashPill');
+const dashPillTxt  = document.getElementById('dashPillTxt');
+const dBtnGo       = document.getElementById('dBtnGo');
+const dBtnStp      = document.getElementById('dBtnStp');
+const cmdInput     = document.getElementById('cmdInput');
+const cmdSendBtn   = document.getElementById('cmdSendBtn');
+
+const ICONS  = {jarvis:'🤖',user:'🗣️',status:'⚙️',face:'👤',error:'⚠️'};
+const LABELS = {jarvis:'JARVIS',user:'YOU',status:'STATUS',face:'SYSTEM',error:'ERROR'};
+let msgCount=0, uiState='offline';
+
+let userScrolled=false;
+dashTerminal.addEventListener('scroll',()=>{
+  userScrolled=(dashTerminal.scrollHeight-dashTerminal.scrollTop-dashTerminal.clientHeight)>60;
+},{passive:true});
+new MutationObserver(()=>{
+  if(!userScrolled) requestAnimationFrame(()=>{dashTerminal.scrollTop=dashTerminal.scrollHeight;});
+}).observe(dashTerminal,{childList:true});
+
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function addMsg(ev){
+  if(!ev||ev.type==='ping') return;
+  if(ev.type==='__running__'){setState('online'); return;}
+  if(ev.type==='__stopped__'){setState('offline');return;}
+  const ts=new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const div=document.createElement('div');
+  div.className='msg '+ev.type;
+  if(ev.type==='system'){
+    div.innerHTML=`<div class="mtxt">${esc(ev.text)}</div>`;
+  }else{
+    div.innerHTML=
+      `<div class="mico">${ICONS[ev.type]||'•'}</div>`+
+      `<div class="mbody">`+
+        `<div class="mlbl">${LABELS[ev.type]||''}</div>`+
+        `<div class="mtxt">${esc(ev.text)}</div>`+
+        `<div class="mts">${ts}</div>`+
+      `</div>`;
+  }
+  dashTerminal.appendChild(div);
+  msgCount++;
+  document.getElementById('tCnt').textContent=`${msgCount} message${msgCount!==1?'s':''}`;
+  if(ev.type==='user'){bump('sC');const el=document.getElementById('lastCmd');el.textContent=ev.text;el.style.fontStyle='normal';}
+  if(ev.type==='jarvis') bump('sR');
+  if(ev.type==='status') bump('sT');
+  if(ev.type==='error')  bump('sE');
+}
+
+function bump(id){
+  const el=document.getElementById(id);
+  el.textContent=(parseInt(el.textContent)||0)+1;
+  el.classList.remove('bump');void el.offsetWidth;el.classList.add('bump');
+  setTimeout(()=>el.classList.remove('bump'),340);
+}
+
+function setState(state){
+  if(uiState===state) return;
+  uiState=state;
+  dBtnGo.classList.remove('loading');
+  dBtnStp.classList.remove('loading');
+  dashPill.className='dash-pill';
+  if(state==='online'){
+    dashPill.classList.add('online');dashPillTxt.textContent='Voice Loop Online';
+    dBtnGo.disabled=true;dBtnStp.disabled=false;
+  }else if(state==='starting'){
+    dashPill.classList.add('starting');dashPillTxt.textContent='Starting Voice Loop…';
+    dBtnGo.disabled=true;dBtnStp.disabled=true;
+  }else{
+    dashPillTxt.textContent='Voice Loop Offline';
+    dBtnGo.disabled=false;dBtnStp.disabled=true;
+  }
+}
+
+/* ── SSE ── */
+function connectSSE(){
+  const es=new EventSource('/stream');
+  es.onmessage=e=>{try{addMsg(JSON.parse(e.data));}catch(_){}};
+  es.onerror=()=>{es.close();setTimeout(connectSSE,3000);};
+}
+connectSSE();
+
+/* ── Status & Telemetry polling ── */
+async function refreshTelemetry(){
+  try{
+    const d=await fetch('/telemetry').then(r=>r.json());
+    document.getElementById('telCpu').textContent=d.cpu_load!==null?d.cpu_load+'%':'N/A';
+    document.getElementById('telRam').textContent=d.mem_percent!==null?d.mem_percent+'%':'N/A';
+    document.getElementById('telGpu').textContent=d.gpu_temp!==null?d.gpu_temp+'°C':'N/A';
+    document.getElementById('telPow').textContent=d.power_mode||'--';
+    const dot=document.getElementById('ollamaDot');
+    const txt=document.getElementById('ollamaTxt');
+    if(d.ollama_online){
+      dot.classList.add('up');
+      txt.textContent=`${d.model} · Online`;
+    }else{
+      dot.classList.remove('up');
+      txt.textContent=`${d.model} · Ollama offline`;
+    }
+  }catch(_){}
+}
+refreshTelemetry();
+setInterval(refreshTelemetry,5000);
+
+setInterval(async()=>{
+  try{
+    const d=await fetch('/status').then(r=>r.json());
+    if(uiState!=='starting') setState(d.running?'online':'offline');
+  }catch(_){}
+},3000);
+
+/* ── Web Command Execution ── */
+async function sendCommand(ev){
+  if(ev) ev.preventDefault();
+  const text=cmdInput.value.trim();
+  if(!text) return;
+  cmdInput.value='';
+  cmdSendBtn.disabled=true;
+  cmdSendBtn.textContent='Thinking…';
+  try{
+    const speak=document.getElementById('speakToggle').checked;
+    const resp=await fetch('/command',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({command:text,speak})
+    });
+    const data=await resp.json();
+    if(!data.ok){
+      addMsg({type:'error',text:data.msg||'Command failed.'});
+    }
+  }catch(e){
+    addMsg({type:'error',text:'Cannot reach server: '+e.message});
+  }finally{
+    cmdSendBtn.disabled=false;
+    cmdSendBtn.textContent='Send';
+    cmdInput.focus();
+  }
+}
+function sendQuick(text){
+  cmdInput.value=text;
+  sendCommand();
+}
+
+/* ── Start / Stop Voice Loop ── */
+async function doStart(){
+  setState('starting');
+  addMsg({type:'status',text:'Starting local voice loop (main.py --mode local)…'});
+  try{
+    const d=await fetch('/start',{method:'POST'}).then(r=>r.json());
+    if(!d.ok){addMsg({type:'error',text:d.msg});setState('offline');}
+  }catch(e){addMsg({type:'error',text:'Cannot reach server: '+e.message});setState('offline');}
+}
+async function doStop(){
+  dBtnStp.disabled=true;dBtnStp.classList.add('loading');
+  addMsg({type:'status',text:'Stopping voice loop…'});
+  try{
+    const d=await fetch('/stop',{method:'POST'}).then(r=>r.json());
+    dBtnStp.classList.remove('loading');
+    if(d.ok){addMsg({type:'status',text:d.msg});setState('offline');}
+    else{addMsg({type:'error',text:d.msg});dBtnStp.disabled=false;}
+  }catch(e){dBtnStp.classList.remove('loading');dBtnStp.disabled=false;addMsg({type:'error',text:'Cannot reach server: '+e.message});}
+}
+function clearLog(){dashTerminal.innerHTML='';msgCount=0;userScrolled=false;document.getElementById('tCnt').textContent='0 messages';}
+</script>
+</body>
+</html>
