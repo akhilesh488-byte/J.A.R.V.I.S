@@ -13,6 +13,7 @@ Architecture:
 =============================================================================
 """
 
+import atexit
 import datetime
 import logging
 import os
@@ -530,9 +531,11 @@ def speak(text: str) -> None:
     voice_synth.speak(text)
 
 
+from core.eye_controller import EyeSerialController
 from core.face_security import FaceSecurityManager
 from core.object_memory import handle_object_memory_command
 
+eye_controller = EyeSerialController()
 face_security = FaceSecurityManager(speak_fn=speak, start_camera=False)
 
 
@@ -1078,6 +1081,9 @@ class DualActivationManager:
                 speak("Access denied. Unrecognized user.")
                 return
 
+            if command and command.strip():
+                eye_controller.send_thinking()
+
             # Execute through deterministic router
             t_exec = time.time()
             JarvisPersonalityRouter.execute(command)
@@ -1309,6 +1315,8 @@ def main():
         JarvisPersonalityRouter.execute(args.test_text)
         return
 
+    atexit.register(eye_controller.shutdown)
+    eye_controller.connect_and_activate()
     face_security.start()
 
     manager = DualActivationManager()
@@ -1335,6 +1343,7 @@ def main():
             signal.signal(signal.SIGINT, old_sigint)
         except Exception as e:
             log_status(f"Farewell speech error: {e}")
+        eye_controller.shutdown()
 
 
 if __name__ == "__main__":
