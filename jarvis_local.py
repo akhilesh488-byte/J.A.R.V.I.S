@@ -1337,7 +1337,7 @@ def main():
     parser = argparse.ArgumentParser(description="J.A.R.V.I.S. Offline Assistant (Enhanced Edition)")
     parser.add_argument("--test-text", type=str, help="Execute a single command string via text")
     parser.add_argument("--test-voice", action="store_true", help="Test dynamic time-based greeting speech")
-    args = parser.parse_args()
+    args, _ = parser.parse_known_args()
 
     print("\n" + "=" * 68)
     print("   J.A.R.V.I.S. - Offline AI Assistant (Enhanced Edition)")
@@ -1368,7 +1368,10 @@ def main():
     manager.start_keyboard_listener()
 
     # One-time application startup greeting upon launch
-    startup_greeting = get_time_based_greeting()
+    startup_greeting = (
+        f"{get_time_based_greeting()} "
+        "Voice systems are online. Say Hey Jarvis or press F2 whenever you wish to speak, sir."
+    )
     display_dialogue("ACTIVATION", "System Startup")
     speak(startup_greeting)
 
