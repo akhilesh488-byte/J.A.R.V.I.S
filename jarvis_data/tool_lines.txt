@@ -14,4 +14,8 @@ create_email_draft(to: str, subject: str, body: str) - Create email draft
 list_upcoming_events(count: int = None) - List calendar events
 create_event(summary: str, start_time: str, end_time: str, description: str = None) - Create calendar event
 list_recent_files(count: int = None) - List recent files
-remember_note(note: str) - Remember a note
+remember_note(note: str) - Remember a general note
+save_object_location(obj: str, location: str) - Save where a physical item/object is kept
+find_object_location(query_obj: str) - Find where a remembered physical item/object was placed
+control_security_mode(action: str) - Control camera security surveillance ("enable", "disable", "status", or "logs")
+get_system_telemetry() - Get live CPU, RAM, and GPU temperature telemetry

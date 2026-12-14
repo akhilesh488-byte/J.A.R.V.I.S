@@ -55,7 +55,11 @@ create_email_draft(to: str, subject: str, body: str) - Create email draft
 list_upcoming_events(count: int = None) - List calendar events
 create_event(summary: str, start_time: str, end_time: str, description: str = None) - Create calendar event
 list_recent_files(count: int = None) - List recent files
-remember_note(note: str) - Remember a note
+remember_note(note: str) - Remember a general note
+save_object_location(obj: str, location: str) - Save where a physical item/object is kept
+find_object_location(query_obj: str) - Find where a remembered physical item/object was placed
+control_security_mode(action: str) - Control camera security surveillance ("enable", "disable", "status", or "logs")
+get_system_telemetry() - Get live CPU, RAM, and GPU temperature telemetry
 """
 
 FIXED_APOLOGY = "I apologize, but I am unable to process that request."
@@ -374,12 +378,23 @@ class OllamaManagerClient:
 
             content = resp_json.get("message", {}).get("content", "").strip()
 
-            if content.startswith("{"):
+            # Resilient JSON extraction: strip markdown fences or minor surrounding text
+            json_candidate = content
+            if json_candidate.startswith("```"):
+                lines = [ln for ln in json_candidate.splitlines() if not ln.strip().startswith("```")]
+                json_candidate = "\n".join(lines).strip()
+            if not json_candidate.startswith("{"):
+                start_idx = json_candidate.find('{"tool"')
+                end_idx = json_candidate.rfind("}")
+                if start_idx != -1 and end_idx > start_idx:
+                    json_candidate = json_candidate[start_idx:end_idx + 1]
+
+            if json_candidate.startswith("{"):
                 # Attempt to parse as JSON tool call
                 parse_ok = False
                 parsed = None
                 try:
-                    parsed = json.loads(content)
+                    parsed = json.loads(json_candidate)
                     if isinstance(parsed, dict) and "tool" in parsed:
                         parse_ok = True
                 except Exception as ex:

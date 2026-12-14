@@ -303,3 +303,29 @@ def get_window_status(title: Optional[str] = None, apps: Optional[List[str]] = N
     apps_str = ", ".join(open_apps_list) if open_apps_list else "None"
     return f"Active window: {active_title}. Open apps: {apps_str}"
 
+
+def get_system_telemetry(**kwargs) -> str:
+    """Return live CPU, RAM, GPU temperature, and Windows power plan telemetry."""
+    cpu_load = "unknown"
+    mem_pct = "unknown"
+    try:
+        import psutil
+        cpu_load = f"{int(round(psutil.cpu_percent(interval=0.1)))}%"
+        mem_pct = f"{int(round(psutil.virtual_memory().percent))}%"
+    except Exception:
+        pass
+
+    gpu_temp = "N/A"
+    try:
+        gpu_info = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"],
+            text=True,
+            timeout=1.5,
+        ).strip()
+        if gpu_info:
+            gpu_temp = f"{gpu_info.splitlines()[0].strip()}°C"
+    except Exception:
+        pass
+
+    return f"CPU load is {cpu_load}, RAM usage is {mem_pct}, and GPU temperature is {gpu_temp}."
+

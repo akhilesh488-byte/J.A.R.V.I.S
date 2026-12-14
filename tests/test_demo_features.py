@@ -69,15 +69,23 @@ class TestDemoFeatures(unittest.TestCase):
         # Non-matching command should fall through
         self.assertIsNone(object_memory.handle_object_memory_command("what time is it"))
 
-    def test_remember_note_mirrors_to_object_locations(self):
+    def test_remember_note_single_source_of_truth(self):
         res = memory_tools.remember_note("my charger is under the desk")
-        self.assertEqual(res, "Noted.")
+        self.assertIn("charger", res.lower())
+        self.assertIn("under the desk", res.lower())
 
+        # Single source of truth: object location goes ONLY to object_locations.json, not notes.md
         self.assertTrue(os.path.exists(config.OBJECT_LOCATIONS_FILE))
+        self.assertFalse(os.path.exists(config.NOTES_FILE))
         with open(config.OBJECT_LOCATIONS_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
         self.assertIn("charger", data)
         self.assertEqual(data["charger"]["location"], "under the desk")
+
+        # Non-location notes go ONLY to notes.md
+        note_res = memory_tools.remember_note("buy AA batteries tomorrow")
+        self.assertEqual(note_res, "Noted.")
+        self.assertTrue(os.path.exists(config.NOTES_FILE))
 
     def test_face_security_10s_snapshot_throttling(self):
         mgr = FaceSecurityManager(start_camera=False)
@@ -120,11 +128,20 @@ class TestDemoFeatures(unittest.TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertTrue(resp.get_json()["active"])
 
-        resp = client.post("/command", json={"command": "remember my laptop is on the desk"})
-        self.assertEqual(resp.status_code, 200)
-        body = resp.get_json()
-        self.assertTrue(body["ok"])
-        self.assertEqual(body["tool_called"], "object_memory")
+        memory_tools.save_object_location("laptop", "on the desk")
+        with patch("core.router.route_command", return_value={
+            "reply": "Got it. I've noted that your laptop is on the desk.",
+            "tool_called": "save_object_location",
+            "provider": "ollama",
+            "model": "jarvis-3b",
+            "total_ms": 12.0,
+        }) as mock_route:
+            resp = client.post("/command", json={"command": "remember my laptop is on the desk"})
+            self.assertEqual(resp.status_code, 200)
+            body = resp.get_json()
+            self.assertTrue(body["ok"])
+            self.assertEqual(body["tool_called"], "save_object_location")
+            mock_route.assert_called_once()
 
         resp = client.get("/api/objects")
         self.assertEqual(resp.status_code, 200)

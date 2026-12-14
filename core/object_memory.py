@@ -186,21 +186,20 @@ def handle_object_memory_command(command: str) -> Optional[str]:
     return None
 
 
-def maybe_extract_from_note(note: str) -> None:
+def maybe_extract_from_note(note: str) -> Optional[str]:
     """
-    Best-effort helper called from tools/memory_tools.py -> remember_note().
-    Mirrors indirect location notes into data/object_locations.json without
-    affecting remember_note's return value or behavior.
+    Checks if a note describes an object location. If so, saves it to
+    data/object_locations.json (single source of truth) and returns the spoken
+    confirmation string; otherwise returns None.
     """
     cleaned = _clean_asr_command(note)
     if not cleaned:
-        return
+        return None
 
     for pat in _SAVE_PATTERNS:
         m = pat.match(cleaned)
         if m:
-            save_object_location(m.group(1), m.group(2))
-            return
+            return save_object_location(m.group(1), m.group(2))
 
     # Also catch bare "<obj> is/are <prep> <location>" inside notes
     bare = re.match(
@@ -209,4 +208,5 @@ def maybe_extract_from_note(note: str) -> None:
         re.IGNORECASE,
     )
     if bare:
-        save_object_location(bare.group(1), bare.group(2))
+        return save_object_location(bare.group(1), bare.group(2))
+    return None

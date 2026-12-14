@@ -16,7 +16,6 @@ from typing import Any, Dict, Optional, Tuple
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
-from core.object_memory import handle_object_memory_command
 from tools import system_tools
 from tools.mock_tools import MockTools
 from tools.tool_registry import build_dispatch_table
@@ -84,11 +83,6 @@ def route(text, model_manager, dispatch_table, force_llm=True, capture_screen=Tr
 
     # Try the first candidate; fall through to the next on an API error,
     # except in benchmark mode where errors must be recorded, not hidden.
-    if not config.BENCHMARK_MODE:
-        obj_reply = handle_object_memory_command(text)
-        if obj_reply is not None:
-            return RouteResult(reply=obj_reply, path="object_memory", router_ms=router_ms)
-
     tries = candidates[:1] if config.BENCHMARK_MODE else candidates
     last_err = None
     for client in tries:

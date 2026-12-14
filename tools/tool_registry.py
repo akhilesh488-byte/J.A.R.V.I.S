@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import config
-from tools import system_tools, todo_tools, alarm_tools, gmail_tools, calendar_tools, drive_tools, memory_tools
+from tools import system_tools, todo_tools, alarm_tools, gmail_tools, calendar_tools, drive_tools, memory_tools, security_tools
 from tools.mock_tools import MockTools
 
 BROWSER_ACTIONS = ["new_tab", "close_tab", "reload", "back", "forward", "search", "open_url"]
@@ -175,12 +175,55 @@ TOOL_SCHEMAS = [
     },
     {
         "name": "remember_note",
-        "description": "Save a short note the user asked you to remember for later conversations.",
+        "description": "Save a general note the user asked you to remember for later conversations.",
         "input_schema": {
             "type": "object",
             "properties": {"note": {"type": "string", "description": "What to remember"}},
             "required": ["note"],
         },
+    },
+    {
+        "name": "save_object_location",
+        "description": "Save where a physical object is kept (e.g. keys, phone, wallet, charger).",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "obj": {"type": "string", "description": "Object name, e.g. 'phone', 'keys'"},
+                "location": {"type": "string", "description": "Where it is kept, e.g. 'on my table'"},
+            },
+            "required": ["obj", "location"],
+        },
+    },
+    {
+        "name": "find_object_location",
+        "description": "Find where a remembered physical object was last placed.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "query_obj": {"type": "string", "description": "Object name to locate, e.g. 'phone', 'keys'"}
+            },
+            "required": ["query_obj"],
+        },
+    },
+    {
+        "name": "control_security_mode",
+        "description": "Control or inspect camera security surveillance mode (start/stop monitoring, check status, or view alerts).",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["enable", "disable", "status", "logs"],
+                    "description": "Surveillance action: enable, disable, status, or logs",
+                }
+            },
+            "required": ["action"],
+        },
+    },
+    {
+        "name": "get_system_telemetry",
+        "description": "Get live system hardware telemetry (CPU load, RAM usage, GPU temperature).",
+        "input_schema": {"type": "object", "properties": {}},
     },
 ]
 
@@ -271,6 +314,27 @@ TOOL_SIGNATURES: Dict[str, Dict[str, Any]] = {
         "required": ["note"],
         "optional": [],
         "types": {"note": str},
+    },
+    "save_object_location": {
+        "required": ["obj", "location"],
+        "optional": [],
+        "types": {"obj": str, "location": str},
+    },
+    "find_object_location": {
+        "required": ["query_obj"],
+        "optional": [],
+        "types": {"query_obj": str},
+    },
+    "control_security_mode": {
+        "required": ["action"],
+        "optional": [],
+        "types": {"action": str},
+        "enums": {"action": ["enable", "disable", "status", "logs"]},
+    },
+    "get_system_telemetry": {
+        "required": [],
+        "optional": [],
+        "types": {},
     },
 }
 
@@ -441,4 +505,8 @@ def build_dispatch_table(speak_fn=None, mock=None):
             summary, start_time, end_time, description or ""
         ),
         "list_recent_files": lambda count=None: drive_tools.list_recent_files(count if count is not None else 5),
+        "save_object_location": lambda obj, location: memory_tools.save_object_location(obj, location),
+        "find_object_location": lambda query_obj: memory_tools.find_object_location(query_obj),
+        "control_security_mode": lambda action: security_tools.control_security_mode(action),
+        "get_system_telemetry": lambda: system_tools.get_system_telemetry(),
     }

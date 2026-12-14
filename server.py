@@ -567,120 +567,15 @@ def _count_snapshots() -> int:
 
 def _execute_web_command(command: str) -> dict:
     """
-    Executes a command submitted from the web dashboard without loading a second
-    copy of XTTS/Whisper in the Flask process. Uses deterministic fast paths for
-    instant local actions and falls back to core.router.route_command (Ollama).
+    Routes every command submitted from the web dashboard directly through
+    Ollama / core.router.route_command (unified central brain with all 21 tools).
     """
     t0 = time.perf_counter()
     raw = (command or "").strip()
-    text = raw.lower()
 
     if not raw:
         return {"reply": "Command unrecognized, sir. Standing by.", "tool_called": None, "provider": "local", "latency_ms": 0.0}
 
-    # 0. Security Mode & Object Location Memory interceptors
-    if any(p in text for p in (
-        "enable security mode",
-        "activate security mode",
-        "turn on security mode",
-        "start security mode",
-    )):
-        _write_security_state(True)
-        return {
-            "reply": "Security mode activated. Monitoring for unknown persons every 10 seconds.",
-            "tool_called": "security_mode",
-            "provider": "local",
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
-        }
-
-    if any(p in text for p in (
-        "disable security mode",
-        "deactivate security mode",
-        "turn off security mode",
-        "stop security mode",
-    )):
-        _write_security_state(False)
-        return {
-            "reply": "Security mode deactivated.",
-            "tool_called": "security_mode",
-            "provider": "local",
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
-        }
-
-    obj_reply = handle_object_memory_command(raw)
-    if obj_reply is not None:
-        return {
-            "reply": obj_reply,
-            "tool_called": "object_memory",
-            "provider": "local",
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
-        }
-
-    # 1. Introduce yourself
-    if any(p in text for p in ("introduce yourself", "who are you", "tell me about yourself", "what are you")):
-        reply = (
-            "Allow me to introduce myself. I am Jarvis, a local virtual artificial intelligence "
-            "designed to assist you with desktop automation, system telemetry, and real-time operations. "
-            "All core modules are at your disposal, sir."
-        )
-        return {"reply": reply, "tool_called": None, "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
-
-    # 2. Hardware telemetry
-    if any(p in text for p in ("system status", "hardware report", "system read", "cpu temp", "gpu temp", "power mode", "system health", "telemetry")):
-        d = _get_telemetry()
-        cpu_str = f"{d['cpu_load']}%" if d["cpu_load"] is not None else "unknown"
-        ram_str = f"{d['mem_percent']}%" if d["mem_percent"] is not None else "unknown"
-        gpu_str = f"{d['gpu_temp']}°C" if d["gpu_temp"] is not None else "N/A"
-        reply = (
-            f"Hardware telemetry report, sir. CPU at {cpu_str}, RAM at {ram_str}, "
-            f"GPU temperature {gpu_str}. Power profile is {d['power_mode']}. "
-            f"Ollama is {'online' if d['ollama_online'] else 'offline'}."
-        )
-        return {"reply": reply, "tool_called": "system_telemetry", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
-
-    # 3. Time & Date
-    if any(p in text for p in ("what time is it", "tell me the time", "current time", "what's the time")):
-        reply = f"The current time is {datetime.datetime.now().strftime('%I:%M %p')}, sir."
-        return {"reply": reply, "tool_called": "clock", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
-
-    if any(p in text for p in ("what date is it", "today's date", "what day is it", "what's the date", "what is today's date")):
-        reply = f"Today is {datetime.datetime.now().strftime('%A, %B %d, %Y')}, sir."
-        return {"reply": reply, "tool_called": "calendar", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
-
-    # 4. YouTube / Spotify / Google quick search
-    yt_m = re.search(r"play\s+(.+?)(?:\s+video)?\s+on\s+youtube", text)
-    if yt_m:
-        title = re.sub(r"^(the|song|a)\s+", "", yt_m.group(1).strip()).strip()
-        webbrowser.open(f"https://www.youtube.com/results?search_query={urllib.parse.quote(title)}")
-        return {"reply": f"Searching YouTube for {title}, sir.", "tool_called": "youtube_search", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
-
-    sp_m = re.search(r"play\s+(.+?)(?:\s+song)?\s+on\s+spotify", text)
-    if sp_m:
-        title = re.sub(r"^(the|song|a)\s+", "", sp_m.group(1).strip()).strip()
-        encoded = urllib.parse.quote(title)
-        try:
-            os.startfile(f"spotify:search:{encoded}")
-        except Exception:
-            webbrowser.open(f"https://open.spotify.com/search/{encoded}")
-        return {"reply": f"Searching Spotify for {title}, sir.", "tool_called": "spotify_search", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
-
-    g_m = re.search(r"(?:search\s+(.+?)\s+on\s+google|search\s+google\s+for\s+(.+)|google\s+(.+))", text)
-    if g_m:
-        query = (g_m.group(1) or g_m.group(2) or g_m.group(3)).strip()
-        webbrowser.open(f"https://www.google.com/search?q={urllib.parse.quote(query)}")
-        return {"reply": f"Executing Google search for {query}, sir.", "tool_called": "google_search", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
-
-    # 5. Quick app open
-    open_m = re.match(r"^\s*(?:please\s+)?(?:open|launch|start)\s+([a-zA-Z0-9_\-\s]{2,30})\s*$", text)
-    if open_m:
-        app_name = open_m.group(1).strip()
-        from tools import system_tools
-
-        res = system_tools.open_app(app_name)
-        if res != "App not found on system.":
-            return {"reply": res, "tool_called": "open_app", "provider": "local", "latency_ms": round((time.perf_counter() - t0) * 1000, 1)}
-
-    # 6. Local Ollama LLM + 17-tool router (core/router.py)
     from core.router import route_command
 
     result = route_command(raw, provider="auto", use_mock=False)

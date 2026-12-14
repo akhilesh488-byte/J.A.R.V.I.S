@@ -74,7 +74,7 @@ class TestPromptParity(unittest.TestCase):
 
 class TestRegistryParity(unittest.TestCase):
     def test_tool_signatures_and_schemas(self):
-        # All 17 tools from tool_lines.txt present
+        # All 21 tools from tool_lines.txt present
         expected_tools = {
             "open_app",
             "manage_browser",
@@ -93,6 +93,10 @@ class TestRegistryParity(unittest.TestCase):
             "create_event",
             "list_recent_files",
             "remember_note",
+            "save_object_location",
+            "find_object_location",
+            "control_security_mode",
+            "get_system_telemetry",
         }
         schema_names = {t["name"] for t in TOOL_SCHEMAS}
         sig_names = set(TOOL_SIGNATURES.keys())
