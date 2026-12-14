@@ -240,40 +240,92 @@ def _get_telemetry() -> dict:
     }
 
 
+_voice_lock = threading.Lock()
+_speak_lock = threading.Lock()
+_web_voice_synth = None
+
+
+def _get_web_voice_synth():
+    """Lazily load VoiceSynthesizer (with 3-tier CUDA -> CPU -> SAPI5 fallback)."""
+    global _web_voice_synth
+    with _voice_lock:
+        if _web_voice_synth is None:
+            os.environ.setdefault("COQUI_TOS_AGREED", "1")
+            os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
+            import jarvis_local
+
+            _web_voice_synth = jarvis_local.voice_synth
+        return _web_voice_synth
+
+
+def _release_web_voice_vram() -> None:
+    """Release cached CUDA XTTS model in server.py before starting voice subprocess."""
+    global _web_voice_synth
+    with _voice_lock:
+        if _web_voice_synth is None:
+            return
+        try:
+            if getattr(_web_voice_synth, "tts", None) is not None and getattr(_web_voice_synth, "device", "cpu") == "cuda":
+                _web_voice_synth.tts = None
+                _web_voice_synth.device = "cpu"
+                _web_voice_synth.active_backend = "Released for voice subprocess"
+                import gc
+                import torch
+
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                print("[WEB-TTS] Released CUDA XTTS v2 VRAM for voice loop subprocess.", flush=True)
+        except Exception as e:
+            print(f"[WEB-TTS] VRAM release warning: {e}", flush=True)
+        _web_voice_synth = None
+
+
+def _speak_sapi_fallback(text: str) -> None:
+    try:
+        if sys.platform == "win32":
+            escaped = text.replace("'", "''").replace('"', '`"')
+            ps_cmd = (
+                "Add-Type -AssemblyName System.Speech; "
+                "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+                "$s.Rate = 1; "
+                f"$s.Speak('{escaped}')"
+            )
+            subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps_cmd],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return
+    except Exception:
+        pass
+    try:
+        import pyttsx3
+
+        eng = pyttsx3.init()
+        eng.say(text)
+        eng.runAndWait()
+    except Exception:
+        pass
+
+
 def _speak_async(text: str) -> None:
-    """Lightweight non-blocking speech for web replies without loading XTTS v2."""
+    """Non-blocking queued speech for web replies using XTTS v2 (with 3-tier fallback)."""
     if not text:
         return
 
     def _run():
-        try:
-            if sys.platform == "win32":
-                escaped = text.replace("'", "''").replace('"', '`"')
-                ps_cmd = (
-                    "Add-Type -AssemblyName System.Speech; "
-                    "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
-                    "$s.Rate = 1; "
-                    f"$s.Speak('{escaped}')"
-                )
-                subprocess.run(
-                    ["powershell", "-NoProfile", "-Command", ps_cmd],
-                    check=False,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                )
-                return
-        except Exception:
-            pass
-        try:
-            import pyttsx3
+        with _speak_lock:
+            try:
+                vs = _get_web_voice_synth()
+                print(f"[WEB-TTS] Speaking via {vs.active_backend}", flush=True)
+                vs.speak(text)
+            except Exception as e:
+                print(f"[WEB-TTS] XTTS speak error ({e}); using SAPI5 fallback.", flush=True)
+                _speak_sapi_fallback(text)
 
-            eng = pyttsx3.init()
-            eng.say(text)
-            eng.runAndWait()
-        except Exception:
-            pass
-
-    threading.Thread(target=_run, daemon=True).start()
+    threading.Thread(target=_run, daemon=True, name="WebTTSWorker").start()
 
 
 # ══════════════════════════════════════════════════════════════════
@@ -496,6 +548,7 @@ def start_jarvis():
         if not os.path.exists(JARVIS_SCRIPT):
             return jsonify({"ok": False, "msg": f"main.py not found: {JARVIS_SCRIPT}"})
         try:
+            _release_web_voice_vram()
             env = {
                 **os.environ,
                 "PYTHONUNBUFFERED": "1",
